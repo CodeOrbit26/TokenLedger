@@ -3,17 +3,23 @@ import type { OptimizationReport } from "@/lib/schemas/report";
 export interface PublicReportProjection {
   readonly publicId: string;
   readonly createdAt: string;
+  readonly calculatedAt: string;
   readonly pricingSnapshotDate: string;
+  readonly pricingVersion: string;
   readonly currency: "USD";
   readonly currentMonthlyUsd: number;
   readonly optimizedMonthlyUsd: number;
   readonly monthlySavingsUsd: number;
   readonly annualSavingsUsd: number;
+  readonly savingsPercentage: number;
   readonly meterlineMonthlyUsd: number;
   readonly meterlineAdditionalMonthlySavingsUsd: number;
   readonly meterlineAnnualSavingsUsd: number;
   readonly savingsBand: "high" | "standard" | "minimal";
   readonly leverBreakdown: OptimizationReport["leverBreakdown"];
+  readonly stageCosts: OptimizationReport["stageCosts"];
+  readonly assumptions: OptimizationReport["assumptions"];
+  readonly warnings: OptimizationReport["warnings"];
   readonly lines: OptimizationReport["lines"];
 }
 
@@ -27,18 +33,24 @@ export function toPublicReportProjection(
   return {
     publicId: report.publicId,
     createdAt: report.createdAt,
+    calculatedAt: report.calculatedAt,
     pricingSnapshotDate: report.pricingSnapshotDate,
+    pricingVersion: report.pricingVersion,
     currency: report.currency,
     currentMonthlyUsd: report.currentMonthlyUsd,
     optimizedMonthlyUsd: report.optimizedMonthlyUsd,
     monthlySavingsUsd: report.monthlySavingsUsd,
     annualSavingsUsd: report.annualSavingsUsd,
+    savingsPercentage: report.savingsPercentage,
     meterlineMonthlyUsd: report.meterlineMonthlyUsd,
     meterlineAdditionalMonthlySavingsUsd:
       report.meterlineAdditionalMonthlySavingsUsd,
     meterlineAnnualSavingsUsd: report.meterlineAnnualSavingsUsd,
     savingsBand: report.savingsBand,
     leverBreakdown: report.leverBreakdown,
+    stageCosts: report.stageCosts,
+    assumptions: report.assumptions,
+    warnings: report.warnings,
     lines: report.lines,
   };
 }

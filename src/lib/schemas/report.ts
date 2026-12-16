@@ -14,6 +14,17 @@ export const LeverBreakdownSchema = z.object({
 
 export type LeverBreakdown = z.infer<typeof LeverBreakdownSchema>;
 
+export const StageCostsSchema = z.object({
+  baselineUsd: z.number().nonnegative(),
+  afterDowngradeUsd: z.number().nonnegative(),
+  afterCachingUsd: z.number().nonnegative(),
+  afterBatchUsd: z.number().nonnegative(),
+  afterRoutingUsd: z.number().nonnegative(),
+  afterMeterlineUsd: z.number().nonnegative(),
+});
+
+export type StageCosts = z.infer<typeof StageCostsSchema>;
+
 export const ModelAlternativeSchema = z.object({
   provider: z.enum(PROVIDER_VALUES),
   modelSlug: z.string(),
@@ -41,10 +52,13 @@ export const LineRecommendationSchema = z.object({
   recommendedQualityTier: z.enum(["frontier", "strong", "efficient"]),
   postOptimizationMonthlyUsd: z.number().nonnegative(),
   monthlySavingsUsd: z.number().nonnegative(),
+  savingsPercentage: z.number().min(0).max(100),
   meterlineMonthlyUsd: z.number().nonnegative(),
   levers: LeverBreakdownSchema,
+  stageCosts: StageCostsSchema,
   oneSentenceReason: z.string(),
   routingNote: z.string().nullable(),
+  warnings: z.array(z.string()),
   topThreeOptions: z.array(ModelAlternativeSchema).min(1).max(3),
 });
 
@@ -53,18 +67,24 @@ export type LineRecommendation = z.infer<typeof LineRecommendationSchema>;
 export const OptimizationReportSchema = z.object({
   publicId: z.string(),
   createdAt: z.string(),
+  calculatedAt: z.string(),
   pricingSnapshotDate: z.string(),
+  pricingVersion: z.string(),
   currency: z.literal("USD"),
   intakeMode: z.enum(["manual", "plain_english"]),
   currentMonthlyUsd: z.number().nonnegative(),
   optimizedMonthlyUsd: z.number().nonnegative(),
   monthlySavingsUsd: z.number().nonnegative(),
   annualSavingsUsd: z.number().nonnegative(),
+  savingsPercentage: z.number().min(0).max(100),
   meterlineMonthlyUsd: z.number().nonnegative(),
   meterlineAdditionalMonthlySavingsUsd: z.number().nonnegative(),
   meterlineAnnualSavingsUsd: z.number().nonnegative(),
   savingsBand: z.enum(["high", "standard", "minimal"]),
   leverBreakdown: LeverBreakdownSchema,
+  stageCosts: StageCostsSchema,
+  assumptions: z.array(z.string()),
+  warnings: z.array(z.string()),
   lines: z.array(LineRecommendationSchema),
   storageBackend: z.enum(["supabase", "local_dev_fallback"]),
 });

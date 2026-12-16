@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { PRICING_VERSION } from "@/lib/catalog/pricing";
 import { getSupabaseServerClient } from "@/lib/db/supabase-server";
 import { generateOptimizationReport } from "@/lib/engine/optimization-engine";
 import { NotFoundError } from "@/lib/errors";
@@ -239,22 +240,64 @@ export async function getReportByPublicId(
       intake_mode?: "manual" | "plain_english";
     };
 
+    const levers = data.lever_breakdown as OptimizationReport["leverBreakdown"];
+    const lineList = data.line_recommendations as OptimizationReport["lines"];
+    const afterDowngradeUsd = Math.max(
+      0,
+      Math.round((currentMonthlyUsd - levers.modelDowngradeUsd) * 100) / 100,
+    );
+    const afterCachingUsd = Math.max(
+      0,
+      Math.round((afterDowngradeUsd - levers.promptCachingUsd) * 100) / 100,
+    );
+    const afterBatchUsd = Math.max(
+      0,
+      Math.round((afterCachingUsd - levers.batchPricingUsd) * 100) / 100,
+    );
+    const savingsPercentage =
+      currentMonthlyUsd > 0
+        ? Math.min(
+            100,
+            Math.max(
+              0,
+              Math.round((monthlySavingsUsd / currentMonthlyUsd) * 1000) / 10,
+            ),
+          )
+        : 0;
+
     return OptimizationReportSchema.parse({
       publicId: data.public_id,
       createdAt: data.created_at,
+      calculatedAt: data.created_at,
       pricingSnapshotDate: String(data.pricing_snapshot_date).slice(0, 10),
+      pricingVersion: PRICING_VERSION,
       currency: "USD",
       intakeMode: workloadMeta?.intake_mode ?? "manual",
       currentMonthlyUsd,
       optimizedMonthlyUsd,
       monthlySavingsUsd,
       annualSavingsUsd: Number(data.annual_savings_usd),
+      savingsPercentage,
       meterlineMonthlyUsd,
       meterlineAdditionalMonthlySavingsUsd,
       meterlineAnnualSavingsUsd: Number(data.meterline_annual_savings_usd),
       savingsBand: data.savings_band,
-      leverBreakdown: data.lever_breakdown,
-      lines: data.line_recommendations,
+      leverBreakdown: levers,
+      stageCosts: {
+        baselineUsd: currentMonthlyUsd,
+        afterDowngradeUsd,
+        afterCachingUsd,
+        afterBatchUsd,
+        afterRoutingUsd: optimizedMonthlyUsd,
+        afterMeterlineUsd: meterlineMonthlyUsd,
+      },
+      assumptions: [
+        "Levers execute sequentially without double-counting: Baseline → Downgrade → Caching → Batch → Routing → Meterline.",
+      ],
+      warnings: Array.from(
+        new Set(lineList.flatMap((line) => line.warnings ?? [])),
+      ),
+      lines: lineList,
       storageBackend: "supabase",
     });
   }

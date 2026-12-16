@@ -145,7 +145,7 @@ export function ResultsDashboard({
                 : "Optimization Report"}
             </Badge>
             <span className="font-mono text-xs text-slate-500">
-              ID: {report.publicId} · Pricing checked {report.pricingSnapshotDate}
+              ID: {report.publicId} · Pricing {report.pricingVersion}
             </span>
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-[#0b1526]">
@@ -349,6 +349,14 @@ export function ResultsDashboard({
                   <strong>Routing assumption:</strong> {line.routingNote}
                 </p>
               ) : null}
+
+              {line.warnings.length > 0 ? (
+                <div className="mt-2 space-y-1 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
+                  {line.warnings.map((warning) => (
+                    <p key={warning}>• {warning}</p>
+                  ))}
+                </div>
+              ) : null}
             </CardHeader>
 
             <CardContent className="pt-4">
@@ -409,6 +417,65 @@ export function ResultsDashboard({
           </Card>
         ))}
       </div>
+
+      {/* Methodology Assumptions & Guardrails */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Engine Assumptions &amp; Stage Waterfall ({report.pricingVersion})
+          </CardTitle>
+          <CardDescription>
+            Intermediate monthly spend after each sequential stage prevents
+            overlapping discounts from double-counting.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <span className="text-slate-500">1. Baseline</span>
+              <p className="mt-0.5 font-mono font-semibold text-[#0b1526]">
+                {formatUsd(report.stageCosts.baselineUsd, 2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <span className="text-slate-500">2. Downgrade</span>
+              <p className="mt-0.5 font-mono font-semibold text-[#0b1526]">
+                {formatUsd(report.stageCosts.afterDowngradeUsd, 2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <span className="text-slate-500">3. Caching</span>
+              <p className="mt-0.5 font-mono font-semibold text-[#0b1526]">
+                {formatUsd(report.stageCosts.afterCachingUsd, 2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <span className="text-slate-500">4. Batch API</span>
+              <p className="mt-0.5 font-mono font-semibold text-[#0b1526]">
+                {formatUsd(report.stageCosts.afterBatchUsd, 2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-2.5">
+              <span className="text-teal-800">5. Routing</span>
+              <p className="mt-0.5 font-mono font-semibold text-teal-950">
+                {formatUsd(report.stageCosts.afterRoutingUsd, 2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+              <span className="text-emerald-800">6. Meterline (-20%)</span>
+              <p className="mt-0.5 font-mono font-semibold text-emerald-950">
+                {formatUsd(report.stageCosts.afterMeterlineUsd, 2)}
+              </p>
+            </div>
+          </div>
+
+          <ul className="space-y-1.5 text-xs text-slate-600">
+            {report.assumptions.map((item) => (
+              <li key={item}>• {item}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
 
       {/* Lead Capture (Private view only — omitted from public /report/[id]) */}
       {mode === "private" ? (
