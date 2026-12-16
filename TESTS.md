@@ -5,7 +5,7 @@ All automated unit tests run via Vitest (`npm run test`). End-to-end browser and
 ## Running Tests
 
 ```bash
-npm run test       # Run all Vitest unit tests (19 tests across 4 suites)
+npm run test       # Run all Vitest unit tests (26 tests across 4 suites)
 npm run test:e2e   # Run Playwright desktop & mobile E2E checks (requires build)
 ```
 
@@ -13,13 +13,20 @@ npm run test:e2e   # Run Playwright desktop & mobile E2E checks (requires build)
 
 ## Test Inventory
 
-### 1. `tests/unit/cost-engine.test.ts` (6 tests)
-1. **Baseline cost calculation:** Verifies exact token-to-dollar math from published per-1M rates (`gpt-4o`).
-2. **Non-double-counting sequential lever identity:** Proves `modelDowngradeUsd + promptCachingUsd + batchPricingUsd + routingUsd === currentMonthlyUsd - postOptimizationMonthlyUsd` when all four levers trigger together.
-3. **Caching on target model only:** Proves prompt caching savings are calculated on the downgraded replacement model—never inflated using the replaced frontier model's price.
-4. **Batch discount on post-cache spend:** Proves Batch API discounts apply only to remaining post-cache spend rather than uncached gross spend.
-5. **Quality requirement guardrail (`must_stay_frontier`):** Ensures frontier-only workloads never downgrade to compact tiers or apply 30% routing splits.
-6. **Threshold band honesty (`high` vs `minimal`):** Verifies `>= $1,000/mo` flags `high` with 20% Meterline projection and `< $50/mo` flags `minimal` without inventing savings.
+### 1. `tests/unit/cost-engine.test.ts` (13 tests including 120-case property-based invariant sweep)
+1. **Input cost calculation:** Verifies exact input token math (`requests * avgInputTokens / 1M * inputRate`).
+2. **Output cost calculation:** Verifies exact output token math (`requests * avgOutputTokens / 1M * outputRate`).
+3. **Combined workload & reproducibility:** Verifies multi-line aggregation, savings percentage, and deterministic reproducibility under `2026-12-16.v1`.
+4. **Model downgrade calculation:** Confirms cheapest eligible replacement respects task quality requirements.
+5. **Prompt caching conditions:** Enforces minimum token floors (e.g., Haiku 4,096-token floor), cache write vs. read ratios, and multi-request reuse (`>=2`).
+6. **Batch calculation & unsupported exclusion:** Computes batch savings on post-cache spend and returns `$0` when a provider lacks Batch API support.
+7. **Routing calculation:** Models conservative 30% easy-request split and disables routing under `must_stay_frontier`.
+8. **Committed-capacity calculation:** Applies explicit 20% Meterline discount strictly to remaining spend.
+9. **Missing/unavailable pricing handling:** Excludes unavailable pricing records cleanly without fabricating estimates.
+10. **Quality eligibility & context limits:** Enforces context bounds and excludes restricted edge models (`ministral-3b-2512`) from `code_generation`/`agentic_multi_step`.
+11. **Double-counting prevention:** Confirms monotonic stage waterfall and `sum(core levers) === current - optimized`.
+12. **Boundary conditions:** Covers zero output tokens, single-call non-cacheability, and Haiku `>100K` 5x long-context pricing tier.
+13. **Property-based invariant sweep:** Tests 120 seeded randomized workloads verifying non-negativity, bounds, monotonic stage costs, and conservation of savings.
 
 ### 2. `tests/unit/intake-validation.test.ts` (7 tests)
 1. **Three-state provenance preservation (`explicit` / `inferred` / `missing`):** Verifies nullable unmentioned token counts remain `null` and classified `missing` instead of invented.
