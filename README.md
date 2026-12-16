@@ -4,7 +4,7 @@
 
 - **Live Deployed URL:** `PENDING` *(Local production build and Lighthouse mobile audits verified; public Vercel deployment awaits external account and API credentials.)*
 - **Demo Video Link:** `PENDING` *(To be recorded after live production deployment and custom environment setup.)*
-- **GitHub Repository URL:** Local repository (`main` branch; remote push pending user configuration).
+- **GitHub Repository URL:** https://github.com/CodeOrbit26/TokenLedger
 
 ---
 
