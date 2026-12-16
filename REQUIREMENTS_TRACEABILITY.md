@@ -16,7 +16,7 @@ This matrix maps every requirement from **Master Prompt 1** and **`Web Dev Assig
 | MP1-6 | Application pages without login gate: `/analyze`, `/results/[id]`, `/report/[id]`, `/privacy`, `/terms` | `src/app/analyze/page.tsx`, `src/app/results/[id]/page.tsx`, `src/app/report/[id]/page.tsx`, `src/app/privacy/page.tsx`, `src/app/terms/page.tsx` | Phase 1 |
 | MP1-7 | Responsive layouts (desktop, tablet, mobile, zero horizontal overflow) | Tailwind responsive grid/container utilities + Playwright viewport verification | Phase 1 |
 | MP1-8 | Strict layered separation (UI, services, API, DB, Zod schemas, catalogue, pricing, cost engine, optimization engine, reports, email) | `src/components/*`, `src/server/*`, `src/app/api/*`, `src/lib/*` | Phase 1 |
-| MP1-9 | Database entities + actual migrations + indexes + constraints + RLS | `supabase/migrations/202612160001_initial_schema.sql`, `supabase/migrations/202612160002_seed_catalog.sql` | Phase 1 |
+| MP1-9 | Database entities + actual migrations + indexes + constraints + RLS | `supabase/migrations/202612160001_initial_schema.sql`, `supabase/migrations/202612160002_seed_catalog.sql`, `supabase/migrations/202612160003_seed_quality_tiers.sql`, `supabase/migrations/202612160004_public_report_view.sql` | Phase 1 |
 | MP1-10 | Engineering standards: ESLint, TS strict, env validation, error handling, structured logging, tests, CI | `eslint.config.mjs`, `src/config/env.ts`, `src/lib/logger.ts`, `src/lib/errors.ts`, `tests/*`, `.github/workflows/ci.yml` | Phase 1 |
 
 ---
