@@ -51,10 +51,13 @@ export function LeadCaptureCard({
   const [consultationRequested, setConsultationRequested] = React.useState(
     savingsBand === "high",
   );
+  const [website, setWebsite] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [savedResult, setSavedResult] = React.useState<{
     emailSent: boolean;
+    alreadySaved: boolean;
+    emailErrorReason?: string;
     reportUrl: string;
   } | null>(null);
 
@@ -75,11 +78,14 @@ export function LeadCaptureCard({
           monthlySpendBand: monthlySpendBand || undefined,
           alertOptIn,
           consultationRequested,
+          website,
         }),
       });
 
       const payload = (await response.json()) as {
         emailSent?: boolean;
+        alreadySaved?: boolean;
+        emailErrorReason?: string;
         reportUrl?: string;
         error?: { message?: string };
       };
@@ -93,13 +99,15 @@ export function LeadCaptureCard({
 
       setSavedResult({
         emailSent: Boolean(payload.emailSent),
+        alreadySaved: Boolean(payload.alreadySaved),
+        emailErrorReason: payload.emailErrorReason,
         reportUrl: payload.reportUrl ?? `/results/${reportPublicId}`,
       });
       pushToast({
-        title: "Report saved",
+        title: payload.alreadySaved ? "Already saved" : "Report saved",
         description: payload.emailSent
           ? "Check your inbox for a direct link to this report."
-          : "Your email preference was recorded.",
+          : "Your preference is saved cleanly.",
         variant: "success",
       });
     } catch {
@@ -136,18 +144,44 @@ export function LeadCaptureCard({
 
       <CardContent>
         {savedResult ? (
-          <Alert variant="success" title="Saved successfully">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+          <Alert
+            variant="success"
+            title={
+              savedResult.alreadySaved
+                ? "Report already saved for this email"
+                : "Saved successfully"
+            }
+          >
+            <div className="flex items-start gap-2">
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                aria-hidden="true"
+              />
               <span>
-                {savedResult.emailSent
-                  ? "We sent a link to your report via Resend."
-                  : "Your request has been saved (outbound email is inactive when RESEND_API_KEY is unset)."}
+                {savedResult.alreadySaved
+                  ? "We already recorded this email for this report—no duplicate email sent."
+                  : savedResult.emailSent
+                    ? "We sent your report summary and direct link via Resend."
+                    : savedResult.emailErrorReason
+                      ? "Your report and contact preferences were saved safely, though transactional email delivery could not be completed right now."
+                      : "Your report and preferences were saved (outbound email is inactive when RESEND_API_KEY is unset)."}
               </span>
             </div>
           </Alert>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Spam honeypot field */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+              className="hidden"
+            />
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label

@@ -26,8 +26,7 @@ const ILLUSTRATIVE_LEVERS: LeverChartDatum[] = [
   { name: "Model downgrade", savingsUsd: 1090, fill: "#0b1526" },
   { name: "Prompt caching", savingsUsd: 245, fill: "#0d9488" },
   { name: "Batch API (24h)", savingsUsd: 140, fill: "#0f766e" },
-  { name: "Complexity routing", savingsUsd: 85, fill: "#059669" },
-  { name: "Meterline (-20%)", savingsUsd: 178, fill: "#334155" },
+  { name: "Model routing", savingsUsd: 85, fill: "#059669" },
 ];
 
 export function IllustrativeSavingsSection() {
