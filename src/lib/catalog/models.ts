@@ -13,6 +13,7 @@ export interface CatalogModel {
   readonly contextWindowTokens: number;
   readonly supportsPromptCaching: boolean;
   readonly supportsBatchApi: boolean;
+  readonly availability: "available" | "unavailable";
   readonly notes: string;
 }
 
@@ -28,6 +29,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 272000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "OpenAI flagship frontier reasoning model",
   },
   {
@@ -40,6 +42,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 128000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Widely deployed GPT-4-class multimodal baseline",
   },
   {
@@ -52,6 +55,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Long-context frontier baseline",
   },
   {
@@ -64,6 +68,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 272000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "OpenAI balanced production mid-tier",
   },
   {
@@ -76,6 +81,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Efficient 1M-context mid-tier",
   },
   {
@@ -88,6 +94,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 272000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "OpenAI compact high-throughput tier",
   },
   {
@@ -100,6 +107,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 128000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Legacy compact GPT-4-class model",
   },
 
@@ -114,6 +122,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Anthropic flagship reasoning and coding model",
   },
   {
@@ -126,6 +135,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Balanced Claude intelligence and speed",
   },
   {
@@ -138,7 +148,8 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
-    notes: "Fast compact Claude tier (<=100K standard rate)",
+    availability: "available",
+    notes: "Fast compact Claude tier (<=100K standard; >100K 5x tier)",
   },
 
   // Google Gemini
@@ -152,6 +163,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Google flagship deep-reasoning model",
   },
   {
@@ -164,6 +176,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Fast everyday Gemini 4 workhorse",
   },
   {
@@ -176,6 +189,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "High-volume lightweight Gemini tier",
   },
 
@@ -190,6 +204,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Mistral flagship 1M-context model",
   },
   {
@@ -202,6 +217,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 256000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Mistral efficient mid-tier model",
   },
   {
@@ -214,6 +230,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 256000,
     supportsPromptCaching: true,
     supportsBatchApi: true,
+    availability: "available",
     notes: "Mistral edge and compact classification tier",
   },
 
@@ -228,6 +245,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: false,
+    availability: "available",
     notes: "DeepSeek flagship reasoning & coding model (Peak rate)",
   },
   {
@@ -240,6 +258,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: false,
+    availability: "available",
     notes: "DeepSeek high-throughput MoE model (Peak rate)",
   },
   {
@@ -252,6 +271,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 1000000,
     supportsPromptCaching: true,
     supportsBatchApi: false,
+    availability: "available",
     notes: "DeepSeek Off-Peak UTC scheduling window (50% off Peak)",
   },
 
@@ -266,6 +286,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 131072,
     supportsPromptCaching: false,
     supportsBatchApi: false,
+    availability: "available",
     notes: "Open-weight 70B served on Groq LPU",
   },
   {
@@ -278,6 +299,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 131072,
     supportsPromptCaching: false,
     supportsBatchApi: false,
+    availability: "available",
     notes: "Open-weight MoE hosted on Groq LPU",
   },
   {
@@ -290,6 +312,7 @@ export const MODEL_CATALOGUE: readonly CatalogModel[] = [
     contextWindowTokens: 131072,
     supportsPromptCaching: false,
     supportsBatchApi: false,
+    availability: "available",
     notes: "Ultra-low-cost compact open-weight Llama",
   },
 ] as const;
@@ -299,5 +322,7 @@ export function getCatalogModel(modelSlug: string): CatalogModel | undefined {
 }
 
 export function getModelsForProvider(provider: ProviderId): CatalogModel[] {
-  return MODEL_CATALOGUE.filter((m) => m.provider === provider);
+  return MODEL_CATALOGUE.filter(
+    (m) => m.provider === provider && m.availability === "available",
+  );
 }
