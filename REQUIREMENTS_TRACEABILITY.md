@@ -31,5 +31,18 @@ This matrix maps every requirement from **Master Prompt 1** and **`Web Dev Assig
 | MVP-4 | Results page: 5 KPI cards, per-line breakdown table + mobile cards + 1-sentence reason, top 3 alternatives (with input/output prices & trade-offs), core lever chart vs. committed scenario, `$1,000+` Meterline CTA vs `<$50` honest alert signup | `src/app/results/[id]/page.tsx`, `src/components/results/*` | Phase 4 (Complete) |
 | MVP-5 | Lead capture (email + optional company, role, spend band), DB storage, Resend transactional email, IP rate limiting, duplicate suppression, honeypot, 64KB size cap, `$5/day` hard spend cap | `src/app/api/leads/route.ts`, `src/lib/email/resend.ts`, `src/lib/security/*`, `src/server/lead-service.ts` | Phase 4 (Complete) |
 | MVP-6 | Shareable public URL `/report/[id]` stripping email & company name + dynamic Open Graph & Twitter/X PNG image + social sharing modal | `src/app/report/[id]/page.tsx`, `src/app/api/og/[id]/route.tsx`, `src/components/results/share-report-dialog.tsx` | Phase 4 (Complete) |
-| DOC-ENG | `README.md`, `ARCHITECTURE.md`, `BUILD_LOG.md`, `RETRO.md`, `TESTS.md`, `.github/workflows/ci.yml`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `PROMPTS.md` | Root markdown deliverables | Phase 1 initiates `README.md`, `ARCHITECTURE.md`, `TESTS.md`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `PROMPTS.md`, `.github/workflows/ci.yml`; `BUILD_LOG.md` & `RETRO.md` tracked daily |
-| DOC-BIZ | `GTM.md`, `UNIT_ECONOMICS.md`, `CUSTOMER_CONVERSATIONS.md`, `LANDING_COPY.md`, `METRICS.md` | Entrepreneurial phase deliverables (requires real user interviews — never fabricated) | Deferred to Entrepreneurial / Post-Foundation Phase |
+| DOC-ENG | `README.md`, `ARCHITECTURE.md`, `BUILD_LOG.md`, `RETRO.md`, `TESTS.md`, `.github/workflows/ci.yml`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `PROMPTS.md`, `FINAL_AUDIT.md` | Root markdown deliverables + CI workflow | Created; CI run, multi-day commits, live URL & video `PENDING` |
+| DOC-BIZ | `GTM.md`, `UNIT_ECONOMICS.md`, `CUSTOMER_CONVERSATIONS.md`, `LANDING_COPY.md`, `METRICS.md` | Entrepreneurial phase deliverables (honest pending state for external interviews) | Created; 3 real customer interviews `PENDING` |
+
+---
+
+## 3. Master Prompt 5 (QA, Security, Deployment & Final Audit) Traceability
+
+| ID | Verification Area | Implementation / Evidence | Status |
+| --- | --- | --- | --- |
+| MP5-1 | Full requirement audit & traceability | `REQUIREMENTS_TRACEABILITY.md`, `FINAL_AUDIT.md` | Complete |
+| MP5-2 | Automated Vitest & Playwright suites (`TESTS.md`) | `tests/unit/*`, `tests/e2e/smoke.spec.ts` | Complete |
+| MP5-3 | Security & dependency audit | HTTP headers (`next.config.ts`), `escapeHtml` (`resend.ts`), static secret scan (`0`), `npm audit` (`0 vulnerabilities`), Supabase RLS & PII-stripped `/report/[id]` | Complete (with documented serverless Redis caveat) |
+| MP5-4 | Mobile Lighthouse (`>=85` Perf, `>=90` A11y, `>=90` BP) | Local production (`next start`): Home `100/100/100`, Analyze `96/100/100`, Results `94/100/100` | Local Prod Complete; Live URL `PENDING` |
+| MP5-5 | GitHub Actions CI & 5+ distinct commit days | `.github/workflows/ci.yml` present locally | CI Workflow Ready / Push & 5-Day History `PENDING` |
+| MP5-6 | Live deployment, screenshots & demo video | `docs/screenshots/01..04.png` captured | Screenshots Complete; Live Deploy & Video `PENDING` |
