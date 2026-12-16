@@ -21,7 +21,9 @@ interface LocalReportRecord {
   report: OptimizationReport;
 }
 
-const LOCAL_DATA_DIR = path.join(process.cwd(), ".local-data");
+const LOCAL_DATA_DIR = process.env.VERCEL
+  ? path.join("/tmp", ".local-data")
+  : path.join(process.cwd(), ".local-data");
 const LOCAL_REPORTS_DIR = path.join(LOCAL_DATA_DIR, "reports");
 const LOCAL_LEADS_PATH = path.join(LOCAL_DATA_DIR, "leads.ndjson");
 const LOCAL_EVENTS_PATH = path.join(LOCAL_DATA_DIR, "events.ndjson");

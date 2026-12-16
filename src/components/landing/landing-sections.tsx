@@ -157,26 +157,28 @@ export function HeroSection() {
         {/* Product Interface Preview (Section 5) */}
         <div className="lg:col-span-5">
           <Card className="overflow-hidden border-slate-200 shadow-[0_12px_32px_-12px_rgba(11,21,38,0.12)]">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="ml-2 font-mono text-xs text-slate-500">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-300" />
+                <span className="ml-2 truncate font-mono text-xs text-slate-600">
                   results/demo-support-saas
                 </span>
               </div>
-              <Badge variant="emerald">Live Preview</Badge>
+              <Badge variant="emerald" className="shrink-0 whitespace-nowrap">
+                Live Preview
+              </Badge>
             </div>
 
             <div className="space-y-4 p-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-xs font-medium text-slate-600">
                     Current Spend
                   </p>
                   <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0b1526]">
-                    $1,054<span className="text-xs font-normal text-slate-500">/mo</span>
+                    $1,150<span className="text-xs font-normal text-slate-500">/mo</span>
                   </p>
                 </div>
                 <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3.5">
@@ -184,39 +186,39 @@ export function HeroSection() {
                     Optimized Spend
                   </p>
                   <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-teal-900">
-                    $109<span className="text-xs font-normal text-teal-700">/mo</span>
+                    $50.23<span className="text-xs font-normal text-teal-800">/mo</span>
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2.5 rounded-lg border border-slate-200 p-3.5">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#0b1526]">
                     Customer Support Copilot
                   </span>
                   <span className="font-mono text-emerald-700">
-                    GPT-4o → Gemini Flash-Lite / GPT-6.1 Sol
+                    GPT-4o → GPT-4.1 mini
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span>40k req/mo · 65% repeated prefix</span>
                   <span className="font-mono font-semibold text-[#0b1526]">
-                    -78%
+                    -91.5%
                   </span>
                 </div>
                 <div className="h-px bg-slate-100" />
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#0b1526]">
                     Nightly Ticket Tagging
                   </span>
                   <span className="font-mono text-emerald-700">
-                    GPT-4o → Llama 3.1 8B / Flash-Lite
+                    GPT-4o → Llama 3.1 8B Instant
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span>200k req/mo · 95% batch eligible</span>
                   <span className="font-mono font-semibold text-[#0b1526]">
-                    -96%
+                    -98.4%
                   </span>
                 </div>
               </div>
@@ -227,7 +229,7 @@ export function HeroSection() {
                     Verified Annual Savings
                   </p>
                   <p className="font-mono text-lg font-semibold tabular-nums">
-                    $11,340 / year
+                    $13,197 / year
                   </p>
                 </div>
                 <Link
@@ -404,7 +406,7 @@ export function CapabilitiesSection() {
               <Card key={cap.step}>
                 <CardHeader>
                   <div className="flex items-center justify-between">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0d9488]">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0f766e]">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="font-mono text-xs font-semibold text-slate-600">
@@ -442,7 +444,7 @@ export function FaqSection() {
             </p>
             <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
               <div className="flex items-center gap-2 font-semibold text-[#0b1526]">
-                <Lock className="h-3.5 w-3.5 text-[#0d9488]" aria-hidden="true" />
+                <Lock className="h-3.5 w-3.5 text-[#0f766e]" aria-hidden="true" />
                 Zero client-side secrets
               </div>
               <p className="mt-1.5 leading-relaxed">

@@ -89,7 +89,7 @@ export function AnalysisStepper({
                     step.number
                   )}
                 </span>
-                <span className="min-w-0 truncate text-xs font-semibold">
+                <span className="min-w-0 text-xs font-semibold leading-tight">
                   {step.title}
                 </span>
               </button>

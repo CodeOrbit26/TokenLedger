@@ -51,6 +51,14 @@ export function findEligibleModelCandidates(
       continue;
     }
 
+    // Off-Peak UTC DeepSeek rate only applies to predominantly async/schedulable traffic.
+    if (
+      candidate.model.modelSlug === "deepseek-flash-offpeak" &&
+      line.batchEligibleShare < 0.8
+    ) {
+      continue;
+    }
+
     const placement = getQualityTierPlacement(
       candidate.model.modelSlug,
       line.taskType,

@@ -329,6 +329,35 @@ describe("Deterministic Cost & Optimization Engine", () => {
         (c) => c.candidate.model.modelSlug === "ministral-3b-2512",
       ),
     ).toBe(false);
+
+    // Off-Peak DeepSeek rate must be excluded for non-deferrable synchronous workloads
+    expect(
+      codeEligibility.candidates.some(
+        (c) => c.candidate.model.modelSlug === "deepseek-flash-offpeak",
+      ),
+    ).toBe(false);
+
+    const asyncCodeEligibility = findEligibleModelCandidates(
+      {
+        label: "Nightly Code Indexer",
+        provider: "openai",
+        modelSlug: "gpt-4o",
+        monthlyRequests: 10_000,
+        avgInputTokens: 1_500,
+        avgOutputTokens: 500,
+        taskType: "code_generation",
+        qualityRequirement: "good_enough",
+        repeatedPrefixShare: 0.2,
+        batchEligibleShare: 0.9,
+        inferredFields: [],
+      },
+      allModels,
+    );
+    expect(
+      asyncCodeEligibility.candidates.some(
+        (c) => c.candidate.model.modelSlug === "deepseek-flash-offpeak",
+      ),
+    ).toBe(true);
   });
 
   it("11. guarantees non-double-counting across sequential intermediate stages", () => {
