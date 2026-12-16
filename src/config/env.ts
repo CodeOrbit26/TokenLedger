@@ -1,0 +1,63 @@
+import { z } from "zod";
+
+const serverEnvSchema = z.object({
+  OPENAI_API_KEY: z.string().trim().optional().default(""),
+  OPENAI_INTAKE_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  AI_DAILY_BUDGET_USD: z.coerce.number().min(0.5).max(5).default(5.0),
+  SUPABASE_URL: z.string().trim().optional().default(""),
+  SUPABASE_ANON_KEY: z.string().trim().optional().default(""),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().trim().optional().default(""),
+  RESEND_API_KEY: z.string().trim().optional().default(""),
+  RESEND_FROM_EMAIL: z
+    .string()
+    .trim()
+    .default("TokenLedger by Meterline <reports@example.com>"),
+  NEXT_PUBLIC_APP_URL: z
+    .string()
+    .trim()
+    .url()
+    .catch("http://localhost:3000"),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+let cachedServerEnv: ServerEnv | null = null;
+
+export function getServerEnv(): ServerEnv {
+  if (typeof window !== "undefined") {
+    throw new Error("getServerEnv() must only be called on the server.");
+  }
+  if (!cachedServerEnv) {
+    cachedServerEnv = serverEnvSchema.parse({
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+      OPENAI_INTAKE_MODEL: process.env.OPENAI_INTAKE_MODEL || "gpt-4o-mini",
+      AI_DAILY_BUDGET_USD: process.env.AI_DAILY_BUDGET_USD || "5.00",
+      SUPABASE_URL: process.env.SUPABASE_URL,
+      SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      RESEND_API_KEY: process.env.RESEND_API_KEY,
+      RESEND_FROM_EMAIL:
+        process.env.RESEND_FROM_EMAIL ||
+        "TokenLedger by Meterline <reports@example.com>",
+      NEXT_PUBLIC_APP_URL:
+        process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    });
+  }
+  return cachedServerEnv;
+}
+
+export function resetServerEnvCache(): void {
+  cachedServerEnv = null;
+}
+
+export function getIntegrationStatus() {
+  const env = getServerEnv();
+  return {
+    openaiConfigured: Boolean(env.OPENAI_API_KEY),
+    supabaseConfigured: Boolean(
+      env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY,
+    ),
+    resendConfigured: Boolean(env.RESEND_API_KEY),
+    dailyBudgetUsd: env.AI_DAILY_BUDGET_USD,
+  };
+}

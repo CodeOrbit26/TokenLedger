@@ -1,0 +1,303 @@
+import type {
+  ModelTierClass,
+  ProviderId,
+} from "@/lib/schemas/workload-constants";
+
+export interface CatalogModel {
+  readonly provider: ProviderId;
+  readonly modelSlug: string;
+  readonly displayName: string;
+  readonly tierClass: ModelTierClass;
+  readonly isOpenWeight: boolean;
+  readonly hostedBy: string | null;
+  readonly contextWindowTokens: number;
+  readonly supportsPromptCaching: boolean;
+  readonly supportsBatchApi: boolean;
+  readonly notes: string;
+}
+
+export const MODEL_CATALOGUE: readonly CatalogModel[] = [
+  // OpenAI
+  {
+    provider: "openai",
+    modelSlug: "gpt-6.2-astra",
+    displayName: "GPT-6.2 Astra",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 272000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "OpenAI flagship frontier reasoning model",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-4o",
+    displayName: "GPT-4o",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 128000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Widely deployed GPT-4-class multimodal baseline",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-4.1",
+    displayName: "GPT-4.1",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Long-context frontier baseline",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-6.1-sol",
+    displayName: "GPT-6.1 Sol",
+    tierClass: "mid_tier",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 272000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "OpenAI balanced production mid-tier",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-4.1-mini",
+    displayName: "GPT-4.1 mini",
+    tierClass: "mid_tier",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Efficient 1M-context mid-tier",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-6-luna",
+    displayName: "GPT-6 Luna",
+    tierClass: "smallest",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 272000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "OpenAI compact high-throughput tier",
+  },
+  {
+    provider: "openai",
+    modelSlug: "gpt-4o-mini",
+    displayName: "GPT-4o mini",
+    tierClass: "smallest",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 128000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Legacy compact GPT-4-class model",
+  },
+
+  // Anthropic
+  {
+    provider: "anthropic",
+    modelSlug: "claude-opus-5-5",
+    displayName: "Claude Opus 5.5",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Anthropic flagship reasoning and coding model",
+  },
+  {
+    provider: "anthropic",
+    modelSlug: "claude-sonnet-5-5",
+    displayName: "Claude Sonnet 5.5",
+    tierClass: "mid_tier",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Balanced Claude intelligence and speed",
+  },
+  {
+    provider: "anthropic",
+    modelSlug: "claude-haiku-5-5",
+    displayName: "Claude Haiku 5.5",
+    tierClass: "smallest",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Fast compact Claude tier (<=100K standard rate)",
+  },
+
+  // Google Gemini
+  {
+    provider: "google",
+    modelSlug: "gemini-4-carbon",
+    displayName: "Gemini 4 Carbon",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Google flagship deep-reasoning model",
+  },
+  {
+    provider: "google",
+    modelSlug: "gemini-4-hydrogen",
+    displayName: "Gemini 4 Hydrogen",
+    tierClass: "mid_tier",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Fast everyday Gemini 4 workhorse",
+  },
+  {
+    provider: "google",
+    modelSlug: "gemini-3.1-flash-lite",
+    displayName: "Gemini Flash-Lite",
+    tierClass: "smallest",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "High-volume lightweight Gemini tier",
+  },
+
+  // Mistral
+  {
+    provider: "mistral",
+    modelSlug: "mistral-large-4",
+    displayName: "Mistral Large 4",
+    tierClass: "flagship",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Mistral flagship 1M-context model",
+  },
+  {
+    provider: "mistral",
+    modelSlug: "mistral-small-latest",
+    displayName: "Mistral Small 4",
+    tierClass: "mid_tier",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 256000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Mistral efficient mid-tier model",
+  },
+  {
+    provider: "mistral",
+    modelSlug: "ministral-3b-2512",
+    displayName: "Ministral 3 3B",
+    tierClass: "smallest",
+    isOpenWeight: false,
+    hostedBy: null,
+    contextWindowTokens: 256000,
+    supportsPromptCaching: true,
+    supportsBatchApi: true,
+    notes: "Mistral edge and compact classification tier",
+  },
+
+  // DeepSeek
+  {
+    provider: "deepseek",
+    modelSlug: "deepseek-v4-pro",
+    displayName: "DeepSeek-V4-Pro",
+    tierClass: "flagship",
+    isOpenWeight: true,
+    hostedBy: "DeepSeek API",
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: false,
+    notes: "DeepSeek flagship reasoning & coding model (Peak rate)",
+  },
+  {
+    provider: "deepseek",
+    modelSlug: "deepseek-flash",
+    displayName: "DeepSeek-V4.1-Flash",
+    tierClass: "mid_tier",
+    isOpenWeight: true,
+    hostedBy: "DeepSeek API",
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: false,
+    notes: "DeepSeek high-throughput MoE model (Peak rate)",
+  },
+  {
+    provider: "deepseek",
+    modelSlug: "deepseek-flash-offpeak",
+    displayName: "DeepSeek-V4.1-Flash (Off-Peak)",
+    tierClass: "smallest",
+    isOpenWeight: true,
+    hostedBy: "DeepSeek API",
+    contextWindowTokens: 1000000,
+    supportsPromptCaching: true,
+    supportsBatchApi: false,
+    notes: "DeepSeek Off-Peak UTC scheduling window (50% off Peak)",
+  },
+
+  // GroqCloud (Open-Weight Llama)
+  {
+    provider: "groq",
+    modelSlug: "llama-3.3-70b-versatile",
+    displayName: "Llama 3.3 70B Versatile",
+    tierClass: "flagship",
+    isOpenWeight: true,
+    hostedBy: "GroqCloud",
+    contextWindowTokens: 131072,
+    supportsPromptCaching: false,
+    supportsBatchApi: false,
+    notes: "Open-weight 70B served on Groq LPU",
+  },
+  {
+    provider: "groq",
+    modelSlug: "llama-4-maverick-17b-128e-instruct",
+    displayName: "Llama 4 Maverick 17B",
+    tierClass: "mid_tier",
+    isOpenWeight: true,
+    hostedBy: "GroqCloud",
+    contextWindowTokens: 131072,
+    supportsPromptCaching: false,
+    supportsBatchApi: false,
+    notes: "Open-weight MoE hosted on Groq LPU",
+  },
+  {
+    provider: "groq",
+    modelSlug: "llama-3.1-8b-instant",
+    displayName: "Llama 3.1 8B Instant",
+    tierClass: "smallest",
+    isOpenWeight: true,
+    hostedBy: "GroqCloud",
+    contextWindowTokens: 131072,
+    supportsPromptCaching: false,
+    supportsBatchApi: false,
+    notes: "Ultra-low-cost compact open-weight Llama",
+  },
+] as const;
+
+export function getCatalogModel(modelSlug: string): CatalogModel | undefined {
+  return MODEL_CATALOGUE.find((m) => m.modelSlug === modelSlug);
+}
+
+export function getModelsForProvider(provider: ProviderId): CatalogModel[] {
+  return MODEL_CATALOGUE.filter((m) => m.provider === provider);
+}
