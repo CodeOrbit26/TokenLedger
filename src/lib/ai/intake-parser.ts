@@ -4,8 +4,8 @@ import { MODEL_CATALOGUE } from "@/lib/catalog/models";
 import { logEvent } from "@/lib/logger";
 import {
   PlainEnglishIntakeOutputSchema,
+  type ExtractedWorkloadLine,
   type PlainEnglishIntakeOutput,
-  type WorkloadLineInput,
 } from "@/lib/schemas/workload";
 import {
   assertAndReserveAiBudget,
@@ -13,22 +13,36 @@ import {
   WORST_CASE_INTAKE_COST_USD,
 } from "@/lib/security/spend-guard";
 
+export const INTAKE_TIMEOUT_MS = 8000;
+export const INTAKE_MAX_RETRIES = 1;
+
 export const INTAKE_SYSTEM_PROMPT = `You are a precise infrastructure workload parser for an LLM cost-analysis tool.
-Convert the user's plain-English description of their AI product or API usage into a strict JSON object matching the schema:
+Convert the user's plain-English description of their AI product or API usage into a strict JSON object matching this exact schema:
 {
   "lines": [
     {
       "label": string,
-      "provider": "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq",
-      "modelSlug": string,
-      "monthlyRequests": integer >= 1,
-      "avgInputTokens": integer >= 1,
-      "avgOutputTokens": integer >= 0,
+      "provider": "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | null,
+      "modelSlug": string | null,
+      "monthlyRequests": integer >= 1 | null,
+      "avgInputTokens": integer >= 1 | null,
+      "avgOutputTokens": integer >= 0 | null,
       "taskType": "chat" | "classification_extraction" | "summarisation" | "code_generation" | "rag_qa" | "agentic_multi_step",
-      "qualityRequirement": "must_stay_frontier" | "good_enough" | "cheapest_that_works",
-      "repeatedPrefixShare": number between 0 and 1,
-      "batchEligibleShare": number between 0 and 1,
-      "inferredFields": string[]
+      "qualityRequirement": "must_stay_frontier" | "good_enough" | "cheapest_that_works" | null,
+      "repeatedPrefixShare": number between 0 and 1 | null,
+      "batchEligibleShare": number between 0 and 1 | null,
+      "fieldProvenance": {
+        "label": "explicit" | "inferred" | "missing",
+        "provider": "explicit" | "inferred" | "missing",
+        "modelSlug": "explicit" | "inferred" | "missing",
+        "monthlyRequests": "explicit" | "inferred" | "missing",
+        "avgInputTokens": "explicit" | "inferred" | "missing",
+        "avgOutputTokens": "explicit" | "inferred" | "missing",
+        "taskType": "explicit" | "inferred" | "missing",
+        "qualityRequirement": "explicit" | "inferred" | "missing",
+        "repeatedPrefixShare": "explicit" | "inferred" | "missing",
+        "batchEligibleShare": "explicit" | "inferred" | "missing"
+      }
     }
   ],
   "notes": string
@@ -42,56 +56,135 @@ Supported modelSlug values by provider:
 - deepseek: "deepseek-v4-pro", "deepseek-flash", "deepseek-flash-offpeak"
 - groq: "llama-3.3-70b-versatile", "llama-4-maverick-17b-128e-instruct", "llama-3.1-8b-instant"
 
-Rules:
+CRITICAL PROVENANCE RULES:
 1. Split distinct use cases into separate items in "lines".
-2. Map model mentions to the closest supported modelSlug above. If the user says "GPT-4-class", use "gpt-4o".
-3. List every estimated or defaulted field name in "inferredFields" (using camelCase field names such as "avgInputTokens", "avgOutputTokens", "repeatedPrefixShare", "batchEligibleShare", "qualityRequirement", "modelSlug").
-4. Default estimates when omitted (always include in "inferredFields"):
-   - avgInputTokens: chat=1200, classification_extraction=500, summarisation=2500, code_generation=2000, rag_qa=3000, agentic_multi_step=4000
-   - avgOutputTokens: chat=350, classification_extraction=80, summarisation=400, code_generation=600, rag_qa=450, agentic_multi_step=900
-   - repeatedPrefixShare: 0.55 if "system prompt" or "shared context" is mentioned, else 0.25
-   - batchEligibleShare: 0.90 if "nightly", "batch", "offline", or "async" is mentioned, else 0.0
-   - qualityRequirement: "good_enough" unless the user specifies frontier-only or cheapest-possible.
-5. Output ONLY valid JSON. Do not calculate dollar costs.`;
+2. NEVER invent precise token counts, request volumes, or provider names when absent.
+   - If the user stated a value directly (e.g. "40,000 chats per month"), set fieldProvenance to "explicit".
+   - If the user implied a value qualitatively without naming exact numbers/models (e.g. "GPT-class" -> openai / gpt-4o; "every night" -> batchEligibleShare 0.9; "long system prompt" -> repeatedPrefixShare 0.55; task category implied from "support bot"), set fieldProvenance to "inferred".
+   - If the user gave NO cue for avgInputTokens, avgOutputTokens, monthlyRequests, provider, modelSlug, repeatedPrefixShare, batchEligibleShare, or qualityRequirement, set that field value to null and set its fieldProvenance to "missing".
+3. Output ONLY valid JSON. Do not calculate dollar costs.`;
+
+export type IntakeFallbackReason =
+  | "AI_DISABLED"
+  | "BUDGET_EXCEEDED"
+  | "TIMEOUT"
+  | "INVALID_OUTPUT"
+  | "PROVIDER_ERROR";
 
 export type IntakeParseResult =
   | {
       ok: true;
       data: PlainEnglishIntakeOutput;
       estimatedCostUsd: number;
+      attempts: number;
     }
   | {
       ok: false;
-      fallbackReason:
-        | "AI_DISABLED"
-        | "BUDGET_EXCEEDED"
-        | "TIMEOUT"
-        | "INVALID_OUTPUT"
-        | "PROVIDER_ERROR";
+      fallbackReason: IntakeFallbackReason;
       message: string;
+      attempts: number;
     };
 
-function normalizeCatalogLines(
-  lines: WorkloadLineInput[],
-): WorkloadLineInput[] {
-  return lines.map((line) => {
-    const exact = MODEL_CATALOGUE.find((m) => m.modelSlug === line.modelSlug);
-    if (exact) {
+export interface IntakeCompletionResponse {
+  content: string | null;
+  promptTokens?: number;
+  completionTokens?: number;
+}
+
+export interface IntakeClientAdapter {
+  complete(params: {
+    model: string;
+    systemPrompt: string;
+    userPrompt: string;
+    signal: AbortSignal;
+  }): Promise<IntakeCompletionResponse>;
+}
+
+function createOpenAiAdapter(apiKey: string): IntakeClientAdapter {
+  const client = new OpenAI({ apiKey, maxRetries: 0 });
+  return {
+    async complete({ model, systemPrompt, userPrompt, signal }) {
+      const completion = await client.chat.completions.create(
+        {
+          model,
+          temperature: 0.1,
+          max_tokens: 900,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        },
+        { signal },
+      );
+
       return {
-        ...line,
-        provider: exact.provider,
+        content: completion.choices[0]?.message?.content ?? null,
+        promptTokens: completion.usage?.prompt_tokens,
+        completionTokens: completion.usage?.completion_tokens,
       };
+    },
+  };
+}
+
+function normalizeExtractedLines(
+  lines: ExtractedWorkloadLine[],
+): ExtractedWorkloadLine[] {
+  return lines.map((line) => {
+    const provenance = { ...line.fieldProvenance };
+    let provider = line.provider;
+    let modelSlug = line.modelSlug;
+
+    if (modelSlug) {
+      const exact = MODEL_CATALOGUE.find((m) => m.modelSlug === modelSlug);
+      if (exact) {
+        provider = exact.provider;
+      } else if (provider) {
+        const providerFallback = MODEL_CATALOGUE.find(
+          (m) => m.provider === provider,
+        );
+        if (providerFallback) {
+          modelSlug = providerFallback.modelSlug;
+          provenance.modelSlug = "inferred";
+        } else {
+          modelSlug = null;
+          provenance.modelSlug = "missing";
+        }
+      } else {
+        modelSlug = null;
+        provenance.modelSlug = "missing";
+      }
+    } else {
+      provenance.modelSlug = "missing";
     }
-    const providerDefault =
-      MODEL_CATALOGUE.find((m) => m.provider === line.provider) ??
-      MODEL_CATALOGUE[1]!;
-    const inferred = new Set(line.inferredFields);
-    inferred.add("modelSlug");
+
+    if (!provider) {
+      provenance.provider = "missing";
+    }
+    if (line.monthlyRequests === null) {
+      provenance.monthlyRequests = "missing";
+    }
+    if (line.avgInputTokens === null) {
+      provenance.avgInputTokens = "missing";
+    }
+    if (line.avgOutputTokens === null) {
+      provenance.avgOutputTokens = "missing";
+    }
+    if (line.qualityRequirement === null) {
+      provenance.qualityRequirement = "missing";
+    }
+    if (line.repeatedPrefixShare === null) {
+      provenance.repeatedPrefixShare = "missing";
+    }
+    if (line.batchEligibleShare === null) {
+      provenance.batchEligibleShare = "missing";
+    }
+
     return {
       ...line,
-      provider: providerDefault.provider,
-      modelSlug: providerDefault.modelSlug,
-      inferredFields: Array.from(inferred),
+      provider,
+      modelSlug,
+      fieldProvenance: provenance,
     };
   });
 }
@@ -103,105 +196,152 @@ export function validateParsedIntakeJson(
   const validated = PlainEnglishIntakeOutputSchema.parse(parsed);
   return {
     ...validated,
-    lines: normalizeCatalogLines(validated.lines),
+    lines: normalizeExtractedLines(validated.lines),
   };
+}
+
+function isRetryableProviderError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "TimeoutError" || error.name === "AbortError") {
+    return false;
+  }
+  const status = (error as { status?: number }).status;
+  if (typeof status === "number") {
+    return status === 429 || status >= 500;
+  }
+  return true;
 }
 
 export async function parsePlainEnglishWorkload(
   description: string,
+  options?: {
+    adapter?: IntakeClientAdapter;
+    timeoutMs?: number;
+    maxRetries?: number;
+  },
 ): Promise<IntakeParseResult> {
   const env = getServerEnv();
-  if (!env.OPENAI_API_KEY) {
+  if (!options?.adapter && !env.OPENAI_API_KEY) {
     return {
       ok: false,
       fallbackReason: "AI_DISABLED",
       message:
-        "AI intake is currently turned off (no server API key configured). Enter or edit your workload lines directly below.",
+        "AI intake is currently turned off (no server API key configured). Configure your workload directly below.",
+      attempts: 0,
     };
   }
 
-  try {
-    await assertAndReserveAiBudget(WORST_CASE_INTAKE_COST_USD);
-  } catch {
-    return {
-      ok: false,
-      fallbackReason: "BUDGET_EXCEEDED",
-      message:
-        "Daily AI intake safety limit reached. Manual workload configuration remains 100% available below.",
-    };
-  }
+  const adapter = options?.adapter ?? createOpenAiAdapter(env.OPENAI_API_KEY);
+  const timeoutMs = options?.timeoutMs ?? INTAKE_TIMEOUT_MS;
+  const maxRetries = Math.min(2, Math.max(0, options?.maxRetries ?? INTAKE_MAX_RETRIES));
 
-  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+  let attempts = 0;
 
-  try {
-    const completion = await client.chat.completions.create(
-      {
+  while (attempts <= maxRetries) {
+    attempts += 1;
+
+    try {
+      await assertAndReserveAiBudget(WORST_CASE_INTAKE_COST_USD);
+    } catch {
+      return {
+        ok: false,
+        fallbackReason: "BUDGET_EXCEEDED",
+        message:
+          "Daily AI intake safety limit ($5.00/day) reached. Manual workload configuration remains 100% available below.",
+        attempts: attempts - 1,
+      };
+    }
+
+    try {
+      const response = await adapter.complete({
         model: env.OPENAI_INTAKE_MODEL,
-        temperature: 0.1,
-        max_tokens: 700,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: INTAKE_SYSTEM_PROMPT },
-          { role: "user", content: description },
-        ],
-      },
-      { signal: AbortSignal.timeout(8000) },
-    );
+        systemPrompt: INTAKE_SYSTEM_PROMPT,
+        userPrompt: description,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
 
-    const content = completion.choices[0]?.message?.content;
-    if (!content) {
-      reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, 0.001);
+      const inputTokens = response.promptTokens ?? 550;
+      const outputTokens = response.completionTokens ?? 400;
+      const actualCostUsd =
+        (inputTokens / 1_000_000) * 0.15 + (outputTokens / 1_000_000) * 0.6;
+      reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, actualCostUsd);
+
+      if (!response.content) {
+        return {
+          ok: false,
+          fallbackReason: "INVALID_OUTPUT",
+          message:
+            "The AI parser returned an empty response. Complete your workload details manually.",
+          attempts,
+        };
+      }
+
+      const validated = validateParsedIntakeJson(response.content);
+      return {
+        ok: true,
+        data: validated,
+        estimatedCostUsd: actualCostUsd,
+        attempts,
+      };
+    } catch (error) {
+      reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, 0.0005);
+
+      if (
+        error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError")
+      ) {
+        logEvent("warn", "ai_intake_timeout", { attempts });
+        return {
+          ok: false,
+          fallbackReason: "TIMEOUT",
+          message:
+            "Plain-English extraction timed out. Continue safely with the manual workload builder.",
+          attempts,
+        };
+      }
+
+      if (
+        error instanceof SyntaxError ||
+        error?.constructor?.name === "ZodError"
+      ) {
+        logEvent("warn", "ai_intake_schema_error", { attempts });
+        return {
+          ok: false,
+          fallbackReason: "INVALID_OUTPUT",
+          message:
+            "Extracted JSON did not match the workload schema. Switched to manual configuration.",
+          attempts,
+        };
+      }
+
+      if (attempts <= maxRetries && isRetryableProviderError(error)) {
+        logEvent("warn", "ai_intake_retrying", {
+          attempt: attempts,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        continue;
+      }
+
+      logEvent("warn", "ai_intake_fallback", {
+        attempts,
+        error: error instanceof Error ? error.message : String(error),
+      });
+
       return {
         ok: false,
-        fallbackReason: "INVALID_OUTPUT",
+        fallbackReason: "PROVIDER_ERROR",
         message:
-          "The intake parser returned an empty response. Please use the manual form below.",
+          "AI intake service is temporarily unavailable. You can configure your workload directly below.",
+        attempts,
       };
     }
-
-    const inputTokens = completion.usage?.prompt_tokens ?? 500;
-    const outputTokens = completion.usage?.completion_tokens ?? 350;
-    const actualCostUsd =
-      (inputTokens / 1_000_000) * 0.15 + (outputTokens / 1_000_000) * 0.6;
-    reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, actualCostUsd);
-
-    const validated = validateParsedIntakeJson(content);
-    return {
-      ok: true,
-      data: validated,
-      estimatedCostUsd: actualCostUsd,
-    };
-  } catch (error) {
-    reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, 0.0005);
-
-    if (error instanceof Error && error.name === "TimeoutError") {
-      logEvent("warn", "ai_intake_timeout");
-      return {
-        ok: false,
-        fallbackReason: "TIMEOUT",
-        message:
-          "Plain-English extraction timed out after 8 seconds. Please complete or adjust the manual form below.",
-      };
-    }
-
-    logEvent("warn", "ai_intake_fallback", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-
-    if (error instanceof SyntaxError || error?.constructor?.name === "ZodError") {
-      return {
-        ok: false,
-        fallbackReason: "INVALID_OUTPUT",
-        message:
-          "Could not safely validate the extracted workload fields. Switched to the manual builder.",
-      };
-    }
-
-    return {
-      ok: false,
-      fallbackReason: "PROVIDER_ERROR",
-      message:
-        "AI intake service is temporarily unavailable. You can configure your workload directly below.",
-    };
   }
+
+  return {
+    ok: false,
+    fallbackReason: "PROVIDER_ERROR",
+    message:
+      "AI intake could not complete after retries. Manual workload entry is ready.",
+    attempts,
+  };
 }

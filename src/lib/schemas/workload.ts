@@ -1,8 +1,11 @@
 import { z } from "zod";
 import {
+  FIELD_PROVENANCE_VALUES,
   PROVIDER_VALUES,
   QUALITY_REQUIREMENT_VALUES,
   TASK_TYPE_VALUES,
+  type FieldProvenanceStatus,
+  type WorkloadProvenanceField,
 } from "@/lib/schemas/workload-constants";
 
 export * from "@/lib/schemas/workload-constants";
@@ -10,6 +13,49 @@ export * from "@/lib/schemas/workload-constants";
 export const PROVIDERS = PROVIDER_VALUES;
 export const TASK_TYPES = TASK_TYPE_VALUES;
 export const QUALITY_REQUIREMENTS = QUALITY_REQUIREMENT_VALUES;
+
+export const WorkloadFieldProvenanceSchema = z.object({
+  label: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  provider: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  modelSlug: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  monthlyRequests: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  avgInputTokens: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  avgOutputTokens: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  taskType: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  qualityRequirement: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  repeatedPrefixShare: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+  batchEligibleShare: z.enum(FIELD_PROVENANCE_VALUES).default("explicit"),
+});
+
+export type WorkloadFieldProvenance = z.infer<
+  typeof WorkloadFieldProvenanceSchema
+>;
+
+export function createDefaultFieldProvenance(
+  status: FieldProvenanceStatus = "explicit",
+): WorkloadFieldProvenance {
+  return {
+    label: status,
+    provider: status,
+    modelSlug: status,
+    monthlyRequests: status,
+    avgInputTokens: status,
+    avgOutputTokens: status,
+    taskType: status,
+    qualityRequirement: status,
+    repeatedPrefixShare: status,
+    batchEligibleShare: status,
+  };
+}
+
+export function deriveInferredFields(
+  provenance?: Partial<Record<WorkloadProvenanceField, FieldProvenanceStatus>>,
+): string[] {
+  if (!provenance) return [];
+  return Object.entries(provenance)
+    .filter(([, status]) => status === "inferred" || status === "missing")
+    .map(([field]) => field);
+}
 
 export const WorkloadLineSchema = z.object({
   id: z.string().trim().min(1).max(64).optional(),
@@ -46,6 +92,7 @@ export const WorkloadLineSchema = z.object({
     .min(0, "Batch-eligible share must be between 0% and 100%.")
     .max(1, "Batch-eligible share must be between 0% and 100%."),
   inferredFields: z.array(z.string()).default([]),
+  fieldProvenance: WorkloadFieldProvenanceSchema.optional(),
 });
 
 export type WorkloadLineInput = z.infer<typeof WorkloadLineSchema>;
@@ -73,8 +120,28 @@ export const PlainEnglishIntakeRequestSchema = z.object({
     .max(2000, "Plain-English description cannot exceed 2,000 characters."),
 });
 
+/**
+ * Schema for untrusted LLM JSON output: allows null for missing numeric or
+ * provider/model fields so the LLM is never forced to hallucinate numbers.
+ */
+export const ExtractedWorkloadLineSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  provider: z.enum(PROVIDER_VALUES).nullable(),
+  modelSlug: z.string().trim().max(100).nullable(),
+  monthlyRequests: z.number().int().min(1).max(1_000_000_000).nullable(),
+  avgInputTokens: z.number().int().min(1).max(1_000_000).nullable(),
+  avgOutputTokens: z.number().int().min(0).max(200_000).nullable(),
+  taskType: z.enum(TASK_TYPE_VALUES),
+  qualityRequirement: z.enum(QUALITY_REQUIREMENT_VALUES).nullable(),
+  repeatedPrefixShare: z.number().min(0).max(1).nullable(),
+  batchEligibleShare: z.number().min(0).max(1).nullable(),
+  fieldProvenance: WorkloadFieldProvenanceSchema,
+});
+
+export type ExtractedWorkloadLine = z.infer<typeof ExtractedWorkloadLineSchema>;
+
 export const PlainEnglishIntakeOutputSchema = z.object({
-  lines: z.array(WorkloadLineSchema).min(1).max(8),
+  lines: z.array(ExtractedWorkloadLineSchema).min(1).max(8),
   notes: z.string().trim().max(400).default(""),
 });
 

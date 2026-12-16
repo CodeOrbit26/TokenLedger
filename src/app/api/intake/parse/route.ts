@@ -33,13 +33,17 @@ export async function POST(request: NextRequest) {
         eventType: "ai_intake_parse",
         ipHash,
         estimatedCostUsd: result.estimatedCostUsd,
-        metadata: { lineCount: result.data.lines.length },
+        metadata: {
+          lineCount: result.data.lines.length,
+          attempts: result.attempts,
+        },
       });
 
       return NextResponse.json({
         fallback: false,
         lines: result.data.lines,
         notes: result.data.notes,
+        attempts: result.attempts,
       });
     }
 
@@ -47,13 +51,17 @@ export async function POST(request: NextRequest) {
       eventType: "ai_intake_fallback",
       ipHash,
       estimatedCostUsd: 0,
-      metadata: { reason: result.fallbackReason },
+      metadata: {
+        reason: result.fallbackReason,
+        attempts: result.attempts,
+      },
     });
 
     return NextResponse.json({
       fallback: true,
       fallbackReason: result.fallbackReason,
       message: result.message,
+      attempts: result.attempts,
     });
   } catch (error) {
     return errorToResponse(error);
