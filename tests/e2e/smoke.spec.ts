@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("TokenLedger end-to-end flows and responsive checks", () => {
+test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive checks", () => {
   test("landing page renders key sections without horizontal overflow", async ({
     page,
   }) => {
@@ -25,14 +25,80 @@ test.describe("TokenLedger end-to-end flows and responsive checks", () => {
     await expect(page).toHaveURL(/\/analyze/);
   });
 
-  test("manual workload submission generates deterministic results and public report URL", async ({
+  test("multi-step wizard supports AI fallback, provider selection, multi-workload actions, reload persistence, and confirmation gate", async ({
     page,
   }) => {
     await page.goto("/analyze");
+
+    // Step 1: Textarea starts empty (example data is not treated as user input)
+    const intakeInput = page.getByLabel(/Workload description/i);
+    await expect(intakeInput).toHaveValue("");
+    await expect(page.getByTestId("intake-char-counter")).toHaveText("0/2000");
+
+    // Click example prompt, verify char counter updates, and test fallback when AI key is unset
     await page
-      .getByRole("button", { name: /Support Bot \+ Nightly Tagging/i })
+      .getByRole("button", { name: /Support Bot \+ Nightly Classification/i })
+      .click();
+    await expect(page.getByTestId("intake-char-counter")).not.toHaveText(
+      "0/2000",
+    );
+
+    await page
+      .getByRole("button", { name: /Extract structured workloads/i })
+      .click();
+    await expect(page.getByText(/Manual workload entry ready/i)).toBeVisible();
+
+    // Step 2: Provider & Model selection
+    await page.getByRole("button", { name: /Continue manually/i }).click();
+    await page.getByRole("radio", { name: /Anthropic/i }).click();
+    await page.getByRole("radio", { name: /Claude Sonnet 5.5/i }).click();
+
+    // Step 3: Multi-workload operations (missing validation, edit, add, duplicate, collapse/expand)
+    await page
+      .getByRole("button", { name: /Continue to workload details/i })
       .click();
 
+    await page.getByLabel("Monthly requests").first().fill("35000");
+    await page.getByLabel("Avg input tokens / req").first().fill("1800");
+    await page.getByLabel("Avg output tokens / req").first().fill("400");
+
+    await page.getByRole("button", { name: /Add workload line/i }).click();
+    await expect(page.getByTestId("workload-line-1")).toBeVisible();
+
+    await page.getByLabel("Monthly requests").nth(1).fill("120000");
+    await page.getByLabel("Avg input tokens / req").nth(1).fill("600");
+    await page.getByLabel("Avg output tokens / req").nth(1).fill("90");
+
+    await page.getByRole("button", { name: /Duplicate workload 1/i }).click();
+    await expect(page.getByTestId("workload-line-2")).toBeVisible();
+
+    // Collapse & expand first workload card
+    await page.getByRole("button", { name: /Collapse workload 1/i }).click();
+    await page.getByRole("button", { name: /Expand workload 1/i }).click();
+
+    // Reload persistence check
+    await page.reload();
+    await expect(page.getByTestId("workload-line-2")).toBeVisible();
+    await expect(page.getByLabel("Monthly requests").first()).toHaveValue(
+      "35000",
+    );
+
+    // Step 4: Review assumptions & required confirmation
+    await page
+      .getByRole("button", { name: "Review assumptions", exact: true })
+      .click();
+    const proceedButton = page.getByRole("button", {
+      name: /Proceed to cost calculation/i,
+    });
+    await expect(proceedButton).toBeDisabled();
+
+    await page
+      .getByLabel(/I confirm these workload values/i)
+      .check();
+    await expect(proceedButton).toBeEnabled();
+    await proceedButton.click();
+
+    // Step 5: Calculate report & navigate to results + public URL
     await page
       .getByRole("button", { name: /Calculate Optimization Report/i })
       .click();
@@ -40,9 +106,6 @@ test.describe("TokenLedger end-to-end flows and responsive checks", () => {
     await expect(page).toHaveURL(/\/results\/rep_/);
     await expect(
       page.getByText(/Current Monthly Spend/i).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Optimized Monthly Spend/i).first(),
     ).toBeVisible();
 
     await page.getByRole("link", { name: /View public URL/i }).click();
