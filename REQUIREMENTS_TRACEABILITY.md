@@ -43,6 +43,6 @@ This matrix maps every requirement from **Master Prompt 1** and **`Web Dev Assig
 | MP5-1 | Full requirement audit & traceability | `REQUIREMENTS_TRACEABILITY.md`, `FINAL_AUDIT.md` | Complete |
 | MP5-2 | Automated Vitest & Playwright suites (`TESTS.md`) | `tests/unit/*`, `tests/e2e/smoke.spec.ts` | Complete |
 | MP5-3 | Security & dependency audit | HTTP headers (`next.config.ts`), `escapeHtml` (`resend.ts`), static secret scan (`0`), `npm audit` (`0 vulnerabilities`), Supabase RLS & PII-stripped `/report/[id]` | Complete (with documented serverless Redis caveat) |
-| MP5-4 | Mobile Lighthouse (`>=85` Perf, `>=90` A11y, `>=90` BP) | Local production (`next start`): Home `100/100/100`, Analyze `96/100/100`, Results `94/100/100` | Local Prod Complete; Live URL `PENDING` |
+| MP5-4 | Mobile Lighthouse (`>=85` Perf, `>=90` A11y, `>=90` BP) | Local production (`next start`): Home `98/100/100`, Analyze `96/100/100`, Results `94/100/100` | Local Prod Complete; Live URL `PENDING` |
 | MP5-5 | GitHub Actions CI & 5+ distinct commit days | `.github/workflows/ci.yml` present locally | CI Workflow Ready / Push & 5-Day History `PENDING` |
 | MP5-6 | Live deployment, screenshots & demo video | `docs/screenshots/01..04.png` captured | Screenshots Complete; Live Deploy & Video `PENDING` |

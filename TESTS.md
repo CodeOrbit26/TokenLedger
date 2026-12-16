@@ -23,7 +23,7 @@ npm run test:e2e   # Run Playwright desktop & mobile E2E checks (requires build)
 7. **Routing calculation:** Models conservative 30% easy-request split and disables routing under `must_stay_frontier`.
 8. **Committed-capacity calculation:** Applies explicit 20% Meterline discount strictly to remaining spend.
 9. **Missing/unavailable pricing handling:** Excludes unavailable pricing records cleanly without fabricating estimates.
-10. **Quality eligibility & context limits:** Enforces context bounds and excludes restricted edge models (`ministral-3b-2512`) from `code_generation`/`agentic_multi_step`.
+10. **Quality eligibility, context limits & pricing conditions:** Enforces context bounds, excludes restricted edge models (`ministral-3b-2512`) from `code_generation`/`agentic_multi_step`, and excludes `deepseek-flash-offpeak` when `batchEligibleShare < 0.8`.
 11. **Double-counting prevention:** Confirms monotonic stage waterfall and `sum(core levers) === current - optimized`.
 12. **Boundary conditions:** Covers zero output tokens, single-call non-cacheability, and Haiku `>100K` 5x long-context pricing tier.
 13. **Property-based invariant sweep:** Tests 120 seeded randomized workloads verifying non-negativity, bounds, monotonic stage costs, and conservation of savings.
