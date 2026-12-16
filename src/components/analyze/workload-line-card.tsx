@@ -84,7 +84,7 @@ function InfoTooltip({ text, label }: { text: string; label: string }) {
         <button
           type="button"
           aria-label={label}
-          className="ml-1 inline-flex items-center text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40 rounded"
+          className="ml-1 inline-flex items-center text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40 rounded"
         >
           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

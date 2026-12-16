@@ -112,7 +112,7 @@ export function ShareReportDialog({
               <a
                 href={`https://twitter.com/intent/tweet?text=${shareText}&url=${encodedUrl}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 Share on X / Twitter
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -122,7 +122,7 @@ export function ShareReportDialog({
               <a
                 href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 Share on LinkedIn
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />

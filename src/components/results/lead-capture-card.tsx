@@ -132,7 +132,7 @@ export function LeadCaptureCard({
   return (
     <Card id="save-report">
       <CardHeader>
-        <div className="flex items-center gap-2 text-[#0d9488]">
+        <div className="flex items-center gap-2 text-[#0f766e]">
           <Mail className="h-4 w-4" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider">
             {savingsBand === "minimal" ? "Price-Drop Alerts" : "Save Report"}
@@ -164,7 +164,7 @@ export function LeadCaptureCard({
                     ? "We sent your report summary and direct link via Resend."
                     : savedResult.emailErrorReason
                       ? "Your report and contact preferences were saved safely, though transactional email delivery could not be completed right now."
-                      : "Your report and preferences were saved (outbound email is inactive when RESEND_API_KEY is unset)."}
+                      : "Your report and preferences were saved (outbound email is inactive when the mail provider is unconfigured)."}
               </span>
             </div>
           </Alert>

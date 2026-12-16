@@ -24,7 +24,7 @@ export function EmptyState({
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600">
         <FileSearch className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-[#0b1526]">{title}</h3>
+      <h2 className="text-base font-semibold text-[#0b1526]">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </Card>
@@ -53,7 +53,7 @@ export function ErrorState({
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600">
         <AlertTriangle className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-[#0b1526]">{title}</h3>
+      <h2 className="text-base font-semibold text-[#0b1526]">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-slate-700">{description}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </Card>

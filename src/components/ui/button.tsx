@@ -11,7 +11,7 @@ const buttonVariants = cva(
         primary:
           "bg-[#0b1526] text-white hover:bg-[#1e293b] shadow-[0_1px_2px_rgba(11,21,38,0.08)]",
         accent:
-          "bg-[#0d9488] text-white hover:bg-[#0f766e] shadow-[0_1px_2px_rgba(13,148,136,0.18)]",
+          "bg-[#0f766e] text-white hover:bg-[#115e59] shadow-[0_1px_2px_rgba(15,118,110,0.2)]",
         secondary:
           "bg-slate-100 text-[#0b1526] hover:bg-slate-200/80 border border-slate-200",
         outline:

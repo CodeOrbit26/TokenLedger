@@ -60,7 +60,7 @@ export function IllustrativeSavingsSection() {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
-                <CardTitle>Monthly Spend Trajectory (Illustrative)</CardTitle>
+                <CardTitle as="h3">Monthly Spend Trajectory (Illustrative)</CardTitle>
                 <Badge variant="emerald">-71% total</Badge>
               </div>
               <CardDescription>
@@ -76,7 +76,7 @@ export function IllustrativeSavingsSection() {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
-                <CardTitle>Monthly Savings by Lever (Illustrative)</CardTitle>
+                <CardTitle as="h3">Monthly Savings by Lever (Illustrative)</CardTitle>
                 <Badge variant="neutral">Strict sequential order</Badge>
               </div>
               <CardDescription>

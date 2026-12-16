@@ -171,8 +171,8 @@ function ExpandedLineDetails({
                       <a
                         href={option.benchmarkSourceUrl}
                         target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-[#0d9488] hover:underline"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-[#0f766e] hover:underline"
                       >
                         {option.benchmarkSourceName}
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -239,8 +239,8 @@ function ExpandedLineDetails({
                 <a
                   href={option.benchmarkSourceUrl}
                   target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-[#0d9488] hover:underline"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#0f766e] hover:underline"
                 >
                   {option.benchmarkSourceName}
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />

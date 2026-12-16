@@ -670,7 +670,7 @@ function WorkloadWorkbenchInner() {
             </div>
             <CardTitle className="mt-1">
               Select current provider and model for{" "}
-              <span className="text-[#0d9488]">
+              <span className="text-[#0f766e]">
                 {activeProviderLine.label || "this workload"}
               </span>
             </CardTitle>

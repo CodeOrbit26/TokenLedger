@@ -4,6 +4,15 @@ import { getServerEnv } from "@/config/env";
 import { logEvent } from "@/lib/logger";
 import type { OptimizationReport } from "@/lib/schemas/report";
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 export interface EmailSendResult {
   sent: boolean;
   provider: "resend" | "unconfigured";
@@ -43,7 +52,7 @@ export async function sendReportEmail(params: {
   const lineSummaryHtml = params.report.lines
     .map(
       (line) =>
-        `<li style="margin-bottom:6px;"><strong>${line.lineLabel}:</strong> ${line.currentModelName} → ${line.recommendedModelName} ($${Math.round(line.currentMonthlyUsd)} → $${Math.round(line.postOptimizationMonthlyUsd)}/mo)</li>`,
+        `<li style="margin-bottom:6px;"><strong>${escapeHtml(line.lineLabel)}:</strong> ${escapeHtml(line.currentModelName)} → ${escapeHtml(line.recommendedModelName)} ($${Math.round(line.currentMonthlyUsd)} → $${Math.round(line.postOptimizationMonthlyUsd)}/mo)</li>`,
     )
     .join("");
 
@@ -56,10 +65,10 @@ export async function sendReportEmail(params: {
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #0b1526; max-width: 580px; margin: 0 auto; padding: 24px;">
-      <p style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #0d9488; font-weight: 600; margin: 0 0 8px;">
+      <p style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #0f766e; font-weight: 600; margin: 0 0 8px;">
         ${brandConfig.appName} by ${brandConfig.ownerName}
       </p>
-      <h1 style="font-size: 22px; margin: 0 0 12px;">${params.report.reportTitle}</h1>
+      <h1 style="font-size: 22px; margin: 0 0 12px;">${escapeHtml(params.report.reportTitle)}</h1>
       <p style="font-size: 15px; line-height: 1.6; color: #475569; margin: 0 0 16px;">
         Current spend: <strong>$${currentFormatted}/mo</strong> → Optimized: <strong>$${optimizedFormatted}/mo</strong><br/>
         Estimated savings: <strong>$${monthlySavingsFormatted}/mo</strong> ($${annualSavingsFormatted}/yr, ${params.report.savingsPercentage}%).
@@ -68,7 +77,7 @@ export async function sendReportEmail(params: {
         ${lineSummaryHtml}
       </ul>
       <p style="margin: 0 0 16px;">
-        <a href="${resultsUrl}" style="display: inline-block; background: #0d9488; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 18px; border-radius: 8px;">
+        <a href="${resultsUrl}" style="display: inline-block; background: #0f766e; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 18px; border-radius: 8px;">
           Open Full Interactive Report
         </a>
       </p>
@@ -76,7 +85,7 @@ export async function sendReportEmail(params: {
         <strong>Recommended next steps:</strong><br/>${nextStepsHtml}
       </p>
       <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 0;">
-        Shareable PII-stripped link for your team: <a href="${shareUrl}" style="color: #0d9488;">${shareUrl}</a>
+        Shareable PII-stripped link for your team: <a href="${shareUrl}" style="color: #0f766e;">${shareUrl}</a>
       </p>
     </div>
   `;

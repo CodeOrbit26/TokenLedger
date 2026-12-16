@@ -31,9 +31,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
               Product
-            </h4>
+            </h2>
             <ul className="mt-3 space-y-2.5 text-sm">
               <li>
                 <Link
@@ -71,9 +71,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
               Trust &amp; Legal
-            </h4>
+            </h2>
             <ul className="mt-3 space-y-2.5 text-sm">
               <li>
                 <Link

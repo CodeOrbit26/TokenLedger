@@ -15,8 +15,8 @@ export const designTokens = {
     slateMuted: "#64748b",
     borderDefault: "#e2e8f0",
     borderStrong: "#cbd5e1",
-    accentPrimary: "#0d9488", // Teal 600 — restrained primary interactive accent
-    accentPrimaryHover: "#0f766e", // Teal 700
+    accentPrimary: "#0f766e", // Teal 700 — AA-compliant primary interactive accent
+    accentPrimaryHover: "#115e59", // Teal 800
     accentPrimarySoft: "#f0fdfa", // Teal 50
     accentEmerald: "#059669", // Emerald 600 — savings positive signal
     accentEmeraldSoft: "#ecfdf5",

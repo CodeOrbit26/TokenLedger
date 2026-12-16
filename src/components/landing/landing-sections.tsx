@@ -232,7 +232,7 @@ export function HeroSection() {
                 </div>
                 <Link
                   href={`/results/${DEMO_REPORT_ID}`}
-                  className="inline-flex items-center gap-1 rounded-md bg-[#0d9488] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f766e]"
+                  className="inline-flex items-center gap-1 rounded-md bg-[#0f766e] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115e59]"
                 >
                   Inspect
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -271,7 +271,7 @@ export function ValuePropositionAndHowItWorks() {
               <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0d9488]">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
               </div>
-              <CardTitle className="mt-2">
+              <CardTitle as="h3" className="mt-2">
                 1. Describe or configure your stack
               </CardTitle>
               <CardDescription>
@@ -287,7 +287,7 @@ export function ValuePropositionAndHowItWorks() {
               <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0d9488]">
                 <Database className="h-4 w-4" aria-hidden="true" />
               </div>
-              <CardTitle className="mt-2">
+              <CardTitle as="h3" className="mt-2">
                 2. Deterministic cost &amp; lever engine
               </CardTitle>
               <CardDescription>
@@ -303,7 +303,7 @@ export function ValuePropositionAndHowItWorks() {
               <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0d9488]">
                 <FileCheck2 className="h-4 w-4" aria-hidden="true" />
               </div>
-              <CardTitle className="mt-2">
+              <CardTitle as="h3" className="mt-2">
                 3. Share or lock in capacity
               </CardTitle>
               <CardDescription>
@@ -347,7 +347,7 @@ export function SupportedProvidersSection() {
               <Card key={provider} className="flex flex-col justify-between">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-2">
-                    <CardTitle>{PROVIDER_LABELS[provider]}</CardTitle>
+                    <CardTitle as="h3">{PROVIDER_LABELS[provider]}</CardTitle>
                     <Badge variant="neutral">
                       {models.some((m) => m.isOpenWeight)
                         ? "Open-Weight"
@@ -407,11 +407,11 @@ export function CapabilitiesSection() {
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0d9488]">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
-                    <span className="font-mono text-xs font-semibold text-slate-400">
+                    <span className="font-mono text-xs font-semibold text-slate-600">
                       LEVER {cap.step}
                     </span>
                   </div>
-                  <CardTitle className="mt-3">{cap.title}</CardTitle>
+                  <CardTitle as="h3" className="mt-3">{cap.title}</CardTitle>
                   <CardDescription>{cap.description}</CardDescription>
                 </CardHeader>
               </Card>
@@ -456,7 +456,7 @@ export function FaqSection() {
             {FAQS.map((item) => (
               <Card key={item.question}>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{item.question}</CardTitle>
+                  <CardTitle as="h3" className="text-base">{item.question}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-slate-600 leading-relaxed">

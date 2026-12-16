@@ -317,7 +317,7 @@ export function ResultsDashboard({
             <CardDescription className="text-xs">
               Savings Percentage
             </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0d9488]">
+            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0f766e]">
               {report.savingsPercentage}%
             </CardTitle>
             <p className="text-[11px] text-slate-500">Share of current spend</p>
