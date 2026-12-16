@@ -5,6 +5,7 @@ import { errorToResponse, ValidationError } from "@/lib/errors";
 import { PlainEnglishIntakeRequestSchema } from "@/lib/schemas/workload";
 import { extractClientIp, hashIp } from "@/lib/security/ip";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { readBoundedJson } from "@/lib/security/request-size";
 
 const INTAKE_RATE_LIMIT = {
   keyPrefix: "intake_parse",
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
   try {
     checkRateLimit(ipHash, INTAKE_RATE_LIMIT);
 
-    const body: unknown = await request.json().catch(() => null);
+    const body = await readBoundedJson(request);
     const parsed = PlainEnglishIntakeRequestSchema.safeParse(body);
     if (!parsed.success) {
       throw new ValidationError(

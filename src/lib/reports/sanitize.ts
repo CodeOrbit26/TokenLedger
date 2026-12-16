@@ -2,8 +2,10 @@ import type { OptimizationReport } from "@/lib/schemas/report";
 
 export interface PublicReportProjection {
   readonly publicId: string;
+  readonly reportTitle: string;
   readonly createdAt: string;
   readonly calculatedAt: string;
+  readonly calculationVersion: string;
   readonly pricingSnapshotDate: string;
   readonly pricingVersion: string;
   readonly currency: "USD";
@@ -20,6 +22,8 @@ export interface PublicReportProjection {
   readonly stageCosts: OptimizationReport["stageCosts"];
   readonly assumptions: OptimizationReport["assumptions"];
   readonly warnings: OptimizationReport["warnings"];
+  readonly provenanceSummary?: OptimizationReport["provenanceSummary"];
+  readonly inputLines?: OptimizationReport["inputLines"];
   readonly lines: OptimizationReport["lines"];
 }
 
@@ -32,8 +36,10 @@ export function toPublicReportProjection(
 ): PublicReportProjection {
   return {
     publicId: report.publicId,
+    reportTitle: report.reportTitle,
     createdAt: report.createdAt,
     calculatedAt: report.calculatedAt,
+    calculationVersion: report.calculationVersion,
     pricingSnapshotDate: report.pricingSnapshotDate,
     pricingVersion: report.pricingVersion,
     currency: report.currency,
@@ -51,6 +57,8 @@ export function toPublicReportProjection(
     stageCosts: report.stageCosts,
     assumptions: report.assumptions,
     warnings: report.warnings,
+    provenanceSummary: report.provenanceSummary,
+    inputLines: report.inputLines,
     lines: report.lines,
   };
 }

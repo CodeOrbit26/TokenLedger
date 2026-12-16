@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorToResponse } from "@/lib/errors";
 import { extractClientIp, hashIp } from "@/lib/security/ip";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { readBoundedJson } from "@/lib/security/request-size";
 import { submitWorkloadAndCreateReport } from "@/server/report-service";
 
 const REPORT_CREATE_RATE_LIMIT = {
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
 
   try {
     checkRateLimit(ipHash, REPORT_CREATE_RATE_LIMIT);
-    const body: unknown = await request.json().catch(() => null);
+    const body = await readBoundedJson(request);
     const report = await submitWorkloadAndCreateReport(body, ipHash);
 
     return NextResponse.json({ report }, { status: 201 });

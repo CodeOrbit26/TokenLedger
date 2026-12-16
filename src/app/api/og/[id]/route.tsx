@@ -14,22 +14,29 @@ export async function GET(
 ) {
   const { id } = await context.params;
 
-  let currentMonthly = "$0";
-  let optimizedMonthly = "$0";
+  let currentMonthlyUsd = 0;
+  let optimizedMonthlyUsd = 0;
   let annualSavings = "$0";
   let monthlySavings = "$0";
-  let lineCountLabel = "Workload Report";
+  let savingsPct = 0;
+  let lineCountLabel = "Deterministic LLM Cost Audit";
 
   try {
     const report = await fetchPublicReport(id);
-    currentMonthly = `${formatMoney(report.currentMonthlyUsd)}/mo`;
-    optimizedMonthly = `${formatMoney(report.optimizedMonthlyUsd)}/mo`;
+    currentMonthlyUsd = report.currentMonthlyUsd;
+    optimizedMonthlyUsd = report.optimizedMonthlyUsd;
     monthlySavings = `${formatMoney(report.monthlySavingsUsd)}/mo`;
     annualSavings = `${formatMoney(report.annualSavingsUsd)}/yr`;
-    lineCountLabel = `${report.lines.length} workload ${report.lines.length === 1 ? "line" : "lines"} analyzed`;
+    savingsPct = Math.round(report.savingsPercentage);
+    lineCountLabel = `${report.lines.length} workload ${report.lines.length === 1 ? "line" : "lines"}`;
   } catch {
     lineCountLabel = "Deterministic LLM Cost Audit";
   }
+
+  const barRatio =
+    currentMonthlyUsd > 0
+      ? Math.max(8, Math.min(100, Math.round((optimizedMonthlyUsd / currentMonthlyUsd) * 100)))
+      : 100;
 
   return new ImageResponse(
     (
@@ -41,12 +48,13 @@ export async function GET(
           flexDirection: "column",
           justifyContent: "space-between",
           backgroundColor: "#ffffff",
-          padding: "56px 64px",
+          padding: "52px 64px",
           color: "#0b1526",
           fontFamily: "system-ui, sans-serif",
           border: "1px solid #e2e8f0",
         }}
       >
+        {/* Top Branding Bar */}
         <div
           style={{
             display: "flex",
@@ -57,14 +65,14 @@ export async function GET(
           <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             <div
               style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "8px",
-                backgroundColor: "#0d9488",
+                width: "40px",
+                height: "40px",
+                borderRadius: "10px",
+                backgroundColor: "#0b1526",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#ffffff",
+                color: "#2dd4bf",
                 fontWeight: 700,
                 fontSize: "18px",
               }}
@@ -80,25 +88,45 @@ export async function GET(
               </span>
             </div>
           </div>
-          <div
-            style={{
-              fontSize: "15px",
-              fontWeight: 600,
-              color: "#0f766e",
-              backgroundColor: "#f0fdfa",
-              border: "1px solid #99f6e4",
-              padding: "8px 16px",
-              borderRadius: "9999px",
-            }}
-          >
-            {lineCountLabel}
+
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: "15px",
+                fontWeight: 600,
+                color: "#0f766e",
+                backgroundColor: "#f0fdfa",
+                border: "1px solid #99f6e4",
+                padding: "8px 16px",
+                borderRadius: "9999px",
+              }}
+            >
+              {lineCountLabel}
+            </div>
+            {savingsPct > 0 ? (
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: "15px",
+                  fontWeight: 700,
+                  color: "#ffffff",
+                  backgroundColor: "#059669",
+                  padding: "8px 16px",
+                  borderRadius: "9999px",
+                }}
+              >
+                -{savingsPct}% spend
+              </div>
+            ) : null}
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        {/* Hero Headline */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <span
             style={{
-              fontSize: "18px",
+              fontSize: "16px",
               fontWeight: 600,
               color: "#0d9488",
               textTransform: "uppercase",
@@ -109,7 +137,7 @@ export async function GET(
           </span>
           <span
             style={{
-              fontSize: "76px",
+              fontSize: "72px",
               fontWeight: 700,
               letterSpacing: "-0.03em",
               lineHeight: 1.05,
@@ -118,56 +146,107 @@ export async function GET(
           >
             Save {annualSavings}
           </span>
-          <span style={{ fontSize: "26px", color: "#475569" }}>
-            {monthlySavings} reduced via model right-sizing, prompt caching,
-            batch pricing &amp; routing
+          <span style={{ fontSize: "25px", color: "#475569" }}>
+            {monthlySavings} reduction via model sizing, prompt caching, batch
+            pricing &amp; routing
           </span>
         </div>
 
+        {/* Restrained Analytical Comparison Bars */}
         <div
           style={{
             display: "flex",
-            gap: "24px",
-            borderTop: "1px solid #e2e8f0",
-            paddingTop: "28px",
+            flexDirection: "column",
+            gap: "14px",
+            backgroundColor: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "14px",
+            padding: "22px 28px",
           }}
         >
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              backgroundColor: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: "12px",
-              padding: "20px 24px",
-            }}
-          >
-            <span style={{ fontSize: "15px", color: "#64748b" }}>
-              Current Monthly Spend
+          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+            <span
+              style={{
+                width: "190px",
+                fontSize: "16px",
+                fontWeight: 600,
+                color: "#475569",
+              }}
+            >
+              Current Spend
             </span>
-            <span style={{ fontSize: "34px", fontWeight: 700 }}>
-              {currentMonthly}
+            <div
+              style={{
+                flex: 1,
+                height: "24px",
+                backgroundColor: "#e2e8f0",
+                borderRadius: "6px",
+                display: "flex",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  width: "100%",
+                  height: "24px",
+                  backgroundColor: "#0b1526",
+                  borderRadius: "6px",
+                }}
+              />
+            </div>
+            <span
+              style={{
+                width: "130px",
+                textAlign: "right",
+                fontSize: "20px",
+                fontWeight: 700,
+                color: "#0b1526",
+              }}
+            >
+              {formatMoney(currentMonthlyUsd)}/mo
             </span>
           </div>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              backgroundColor: "#f0fdfa",
-              border: "1px solid #99f6e4",
-              borderRadius: "12px",
-              padding: "20px 24px",
-            }}
-          >
-            <span style={{ fontSize: "15px", color: "#0f766e" }}>
-              Optimized Monthly Spend
-            </span>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
             <span
-              style={{ fontSize: "34px", fontWeight: 700, color: "#0f766e" }}
+              style={{
+                width: "190px",
+                fontSize: "16px",
+                fontWeight: 600,
+                color: "#0f766e",
+              }}
             >
-              {optimizedMonthly}
+              Optimized Spend
+            </span>
+            <div
+              style={{
+                flex: 1,
+                height: "24px",
+                backgroundColor: "#e2e8f0",
+                borderRadius: "6px",
+                display: "flex",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  width: `${barRatio}%`,
+                  height: "24px",
+                  backgroundColor: "#0d9488",
+                  borderRadius: "6px",
+                }}
+              />
+            </div>
+            <span
+              style={{
+                width: "130px",
+                textAlign: "right",
+                fontSize: "20px",
+                fontWeight: 700,
+                color: "#0f766e",
+              }}
+            >
+              {formatMoney(optimizedMonthlyUsd)}/mo
             </span>
           </div>
         </div>
@@ -176,6 +255,9 @@ export async function GET(
     {
       width: 1200,
       height: 630,
+      headers: {
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+      },
     },
   );
 }

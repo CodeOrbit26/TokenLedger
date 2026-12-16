@@ -13,6 +13,7 @@ export const LeadCaptureSchema = z.object({
   email: z
     .string()
     .trim()
+    .toLowerCase()
     .email("Enter a valid work or personal email address.")
     .max(254),
   companyName: z
@@ -30,6 +31,7 @@ export const LeadCaptureSchema = z.object({
   monthlySpendBand: z.enum(SPEND_BANDS).optional(),
   alertOptIn: z.boolean().default(false),
   consultationRequested: z.boolean().default(false),
+  website: z.string().max(0, "Spam check failed.").optional().default(""),
 });
 
 export type LeadCaptureInput = z.infer<typeof LeadCaptureSchema>;

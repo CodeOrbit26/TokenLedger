@@ -215,7 +215,7 @@ export async function getReportByPublicId(
     const { data, error } = await supabase
       .from("reports")
       .select(
-        "public_id, created_at, pricing_snapshot_date, currency, current_monthly_usd, optimized_monthly_usd, annual_savings_usd, meterline_monthly_usd, meterline_annual_savings_usd, savings_band, lever_breakdown, line_recommendations, workloads!inner(intake_mode)",
+        "public_id, created_at, pricing_snapshot_date, currency, current_monthly_usd, optimized_monthly_usd, annual_savings_usd, meterline_monthly_usd, meterline_annual_savings_usd, savings_band, lever_breakdown, line_recommendations, workloads!inner(intake_mode, workload_lines(line_order, label, provider, model_slug, monthly_requests, avg_input_tokens, avg_output_tokens, task_type, quality_requirement, repeated_prefix_share, batch_eligible_share, inferred_fields))",
       )
       .eq("public_id", publicId)
       .single();
@@ -238,7 +238,40 @@ export async function getReportByPublicId(
 
     const workloadMeta = data.workloads as unknown as {
       intake_mode?: "manual" | "plain_english";
+      workload_lines?: Array<{
+        line_order: number;
+        label: string;
+        provider: string;
+        model_slug: string;
+        monthly_requests: number;
+        avg_input_tokens: number;
+        avg_output_tokens: number;
+        task_type: string;
+        quality_requirement: string;
+        repeated_prefix_share: number;
+        batch_eligible_share: number;
+        inferred_fields: string[] | null;
+      }>;
     };
+
+    const mappedInputLines = (workloadMeta?.workload_lines ?? [])
+      .slice()
+      .sort((a, b) => a.line_order - b.line_order)
+      .map((wl) => ({
+        label: wl.label,
+        provider: wl.provider,
+        modelSlug: wl.model_slug,
+        monthlyRequests: Number(wl.monthly_requests),
+        avgInputTokens: Number(wl.avg_input_tokens),
+        avgOutputTokens: Number(wl.avg_output_tokens),
+        taskType: wl.task_type,
+        qualityRequirement: wl.quality_requirement,
+        repeatedPrefixShare: Number(wl.repeated_prefix_share),
+        batchEligibleShare: Number(wl.batch_eligible_share),
+        inferredFields: Array.isArray(wl.inferred_fields)
+          ? wl.inferred_fields
+          : [],
+      }));
 
     const levers = data.lever_breakdown as OptimizationReport["leverBreakdown"];
     const lineList = data.line_recommendations as OptimizationReport["lines"];
@@ -264,11 +297,17 @@ export async function getReportByPublicId(
             ),
           )
         : 0;
+    const reportTitle =
+      lineList.length === 1
+        ? `${lineList[0]!.lineLabel} Cost Audit`
+        : `${lineList[0]?.lineLabel ?? "LLM Workload"} + ${Math.max(0, lineList.length - 1)} More`;
 
     return OptimizationReportSchema.parse({
       publicId: data.public_id,
+      reportTitle,
       createdAt: data.created_at,
       calculatedAt: data.created_at,
+      calculationVersion: "engine-v3.0",
       pricingSnapshotDate: String(data.pricing_snapshot_date).slice(0, 10),
       pricingVersion: PRICING_VERSION,
       currency: "USD",
@@ -297,6 +336,7 @@ export async function getReportByPublicId(
       warnings: Array.from(
         new Set(lineList.flatMap((line) => line.warnings ?? [])),
       ),
+      inputLines: mappedInputLines.length > 0 ? mappedInputLines : undefined,
       lines: lineList,
       storageBackend: "supabase",
     });
@@ -309,6 +349,54 @@ export async function getReportByPublicId(
   return entry.report;
 }
 
+export async function findExistingLeadForReport(
+  reportPublicId: string,
+  normalizedEmail: string,
+): Promise<{ leadId: string } | null> {
+  const supabase = getSupabaseServerClient();
+  if (supabase) {
+    const { data: reportRow } = await supabase
+      .from("reports")
+      .select("id")
+      .eq("public_id", reportPublicId)
+      .single();
+
+    if (!reportRow) return null;
+
+    const { data: existing } = await supabase
+      .from("leads")
+      .select("id")
+      .eq("report_id", reportRow.id)
+      .ilike("email", normalizedEmail)
+      .limit(1)
+      .maybeSingle();
+
+    return existing ? { leadId: String(existing.id) } : null;
+  }
+
+  try {
+    const raw = await fs.readFile(LOCAL_LEADS_PATH, "utf8");
+    const lines = raw.trim().split("\n").filter(Boolean);
+    for (const row of lines) {
+      const parsed = JSON.parse(row) as {
+        id?: string;
+        reportPublicId?: string;
+        email?: string;
+      };
+      if (
+        parsed.reportPublicId === reportPublicId &&
+        parsed.email?.toLowerCase() === normalizedEmail.toLowerCase() &&
+        parsed.id
+      ) {
+        return { leadId: parsed.id };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function persistLeadRecord(params: {
   input: LeadCaptureInput;
   resendMessageId: string | null;
@@ -316,13 +404,52 @@ export async function persistLeadRecord(params: {
 }): Promise<{ leadId: string }> {
   const supabase = getSupabaseServerClient();
   if (supabase) {
-    const { data: reportRow, error: lookupError } = await supabase
+    let { data: reportRow } = await supabase
       .from("reports")
       .select("id")
       .eq("public_id", params.input.reportPublicId)
       .single();
 
-    if (lookupError || !reportRow) {
+    if (!reportRow && params.input.reportPublicId === DEMO_REPORT_ID) {
+      const demoReport = generateOptimizationReport({
+        publicId: DEMO_REPORT_ID,
+        submission: DEMO_SUPPORT_SAAS_SUBMISSION,
+        storageBackend: "supabase",
+      });
+      const { data: wrk } = await supabase
+        .from("workloads")
+        .insert({
+          public_id: `wrk_demo_${crypto.randomBytes(3).toString("hex")}`,
+          intake_mode: "manual",
+          raw_prompt_text: null,
+          ai_inferred_metadata: { demo: true },
+        })
+        .select("id")
+        .single();
+      if (wrk) {
+        const { data: rep } = await supabase
+          .from("reports")
+          .insert({
+            public_id: DEMO_REPORT_ID,
+            workload_id: wrk.id,
+            currency: demoReport.currency,
+            current_monthly_usd: demoReport.currentMonthlyUsd,
+            optimized_monthly_usd: demoReport.optimizedMonthlyUsd,
+            annual_savings_usd: demoReport.annualSavingsUsd,
+            meterline_monthly_usd: demoReport.meterlineMonthlyUsd,
+            meterline_annual_savings_usd: demoReport.meterlineAnnualSavingsUsd,
+            savings_band: demoReport.savingsBand,
+            lever_breakdown: demoReport.leverBreakdown,
+            line_recommendations: demoReport.lines,
+            pricing_snapshot_date: demoReport.pricingSnapshotDate,
+          })
+          .select("id")
+          .single();
+        reportRow = rep;
+      }
+    }
+
+    if (!reportRow) {
       throw new NotFoundError(
         `Cannot attach lead: report "${params.input.reportPublicId}" does not exist.`,
       );

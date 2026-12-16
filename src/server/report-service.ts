@@ -34,6 +34,26 @@ export async function submitWorkloadAndCreateReport(
   return createAndPersistReport(submission, ipHash);
 }
 
+export async function recalculateReportFromExisting(
+  reportPublicId: string,
+  ipHash: string,
+): Promise<OptimizationReport> {
+  const existing = await getReportByPublicId(reportPublicId);
+  if (!existing.inputLines || existing.inputLines.length === 0) {
+    throw new ValidationError(
+      "This report snapshot does not contain editable input lines to recalculate.",
+    );
+  }
+
+  return submitWorkloadAndCreateReport(
+    {
+      intakeMode: existing.intakeMode,
+      lines: existing.inputLines,
+    },
+    ipHash,
+  );
+}
+
 export async function fetchResultsReport(
   publicId: string,
 ): Promise<OptimizationReport> {

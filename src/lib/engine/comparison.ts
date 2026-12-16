@@ -1,4 +1,7 @@
-import type { ModelWithPricing } from "@/lib/catalog/pricing";
+import {
+  resolveEffectiveRates,
+  type ModelWithPricing,
+} from "@/lib/catalog/pricing";
 import { getQualityTierPlacement } from "@/lib/catalog/quality-tiers";
 import { roundUsd } from "@/lib/engine/baseline";
 import type { EvaluatedCandidate } from "@/lib/engine/eligibility";
@@ -31,6 +34,35 @@ function buildTradeoffNote(
     : `${qualityTier} tier candidate. ${hostingNote}${limitation}`;
 }
 
+function buildRecommendationExplanation(params: {
+  rank: number;
+  candidate: ModelWithPricing;
+  current: ModelWithPricing;
+  netMonthlyUsd: number;
+  currentMonthlyRaw: number;
+  qualityTier: "frontier" | "strong" | "efficient";
+  taskType: TaskType;
+}): string {
+  const {
+    rank,
+    candidate,
+    current,
+    netMonthlyUsd,
+    currentMonthlyRaw,
+    qualityTier,
+    taskType,
+  } = params;
+  const savings = Math.max(0, roundUsd(currentMonthlyRaw - netMonthlyUsd));
+  if (candidate.model.modelSlug === current.model.modelSlug) {
+    return `Retaining ${candidate.model.displayName} preserves current behavior (${qualityTier} tier) at $${roundUsd(netMonthlyUsd).toFixed(2)}/mo after applicable cache/batch tuning.`;
+  }
+  const rankPrefix =
+    rank === 0
+      ? "Lowest-cost eligible option"
+      : `Alternative #${rank + 1}`;
+  return `${rankPrefix} for ${TASK_TYPE_LABELS[taskType]} (${qualityTier} tier), saving $${savings.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo vs. ${current.model.displayName}.`;
+}
+
 export function buildTopThreeOptions(params: {
   candidates: EvaluatedCandidate[];
   current: ModelWithPricing;
@@ -38,6 +70,7 @@ export function buildTopThreeOptions(params: {
   postOptimizationRaw: number;
   targetPlacement: EvaluatedCandidate["placement"];
   taskType: TaskType;
+  avgInputTokens?: number;
 }): ModelAlternative[] {
   const {
     candidates,
@@ -46,6 +79,7 @@ export function buildTopThreeOptions(params: {
     postOptimizationRaw,
     targetPlacement,
     taskType,
+    avgInputTokens = 1000,
   } = params;
 
   const ranked = [...candidates]
@@ -64,21 +98,39 @@ export function buildTopThreeOptions(params: {
           },
         ];
 
-  return selected.map((entry) => ({
-    provider: entry.candidate.model.provider,
-    modelSlug: entry.candidate.model.modelSlug,
-    displayName: entry.candidate.model.displayName,
-    qualityTier: entry.placement.qualityTier,
-    projectedMonthlyUsd: roundUsd(entry.netEffectiveCostUsd),
-    monthlySavingsUsd: roundUsd(currentMonthlyRaw - entry.netEffectiveCostUsd),
-    tradeoffNote: buildTradeoffNote(
-      entry.candidate,
-      current,
-      taskType,
-      entry.placement.qualityTier,
-      entry.placement.knownLimitations,
-    ),
-    benchmarkSourceName: entry.placement.benchmarkSourceName,
-    benchmarkSourceUrl: entry.placement.benchmarkSourceUrl,
-  }));
+  return selected.map((entry, idx) => {
+    const rates = resolveEffectiveRates(
+      entry.candidate.pricing,
+      avgInputTokens,
+      entry.candidate.model.displayName,
+    );
+    return {
+      provider: entry.candidate.model.provider,
+      modelSlug: entry.candidate.model.modelSlug,
+      displayName: entry.candidate.model.displayName,
+      qualityTier: entry.placement.qualityTier,
+      inputPer1mUsd: rates.inputPer1mUsd,
+      outputPer1mUsd: rates.outputPer1mUsd,
+      projectedMonthlyUsd: roundUsd(entry.netEffectiveCostUsd),
+      monthlySavingsUsd: roundUsd(currentMonthlyRaw - entry.netEffectiveCostUsd),
+      tradeoffNote: buildTradeoffNote(
+        entry.candidate,
+        current,
+        taskType,
+        entry.placement.qualityTier,
+        entry.placement.knownLimitations,
+      ),
+      recommendationExplanation: buildRecommendationExplanation({
+        rank: idx,
+        candidate: entry.candidate,
+        current,
+        netMonthlyUsd: entry.netEffectiveCostUsd,
+        currentMonthlyRaw,
+        qualityTier: entry.placement.qualityTier,
+        taskType,
+      }),
+      benchmarkSourceName: entry.placement.benchmarkSourceName,
+      benchmarkSourceUrl: entry.placement.benchmarkSourceUrl,
+    };
+  });
 }

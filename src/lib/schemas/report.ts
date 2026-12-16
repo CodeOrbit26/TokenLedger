@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkloadLineSchema } from "@/lib/schemas/workload";
 import {
   PROVIDER_VALUES,
   TASK_TYPE_VALUES,
@@ -30,9 +31,12 @@ export const ModelAlternativeSchema = z.object({
   modelSlug: z.string(),
   displayName: z.string(),
   qualityTier: z.enum(["frontier", "strong", "efficient"]),
+  inputPer1mUsd: z.number().nonnegative().default(0),
+  outputPer1mUsd: z.number().nonnegative().default(0),
   projectedMonthlyUsd: z.number().nonnegative(),
   monthlySavingsUsd: z.number(),
   tradeoffNote: z.string(),
+  recommendationExplanation: z.string().default(""),
   benchmarkSourceName: z.string(),
   benchmarkSourceUrl: z.string().url(),
 });
@@ -64,10 +68,22 @@ export const LineRecommendationSchema = z.object({
 
 export type LineRecommendation = z.infer<typeof LineRecommendationSchema>;
 
+export const ProvenanceSummarySchema = z.object({
+  explicitCount: z.number().int().nonnegative(),
+  inferredCount: z.number().int().nonnegative(),
+  missingCount: z.number().int().nonnegative(),
+  explicitItems: z.array(z.string()),
+  inferredItems: z.array(z.string()),
+});
+
+export type ProvenanceSummary = z.infer<typeof ProvenanceSummarySchema>;
+
 export const OptimizationReportSchema = z.object({
   publicId: z.string(),
+  reportTitle: z.string().default("LLM Workload Cost Audit"),
   createdAt: z.string(),
   calculatedAt: z.string(),
+  calculationVersion: z.string().default("engine-v3.0"),
   pricingSnapshotDate: z.string(),
   pricingVersion: z.string(),
   currency: z.literal("USD"),
@@ -85,6 +101,8 @@ export const OptimizationReportSchema = z.object({
   stageCosts: StageCostsSchema,
   assumptions: z.array(z.string()),
   warnings: z.array(z.string()),
+  provenanceSummary: ProvenanceSummarySchema.optional(),
+  inputLines: z.array(WorkloadLineSchema).optional(),
   lines: z.array(LineRecommendationSchema),
   storageBackend: z.enum(["supabase", "local_dev_fallback"]),
 });

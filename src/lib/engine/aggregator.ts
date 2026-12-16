@@ -184,6 +184,7 @@ export function optimizeWorkloadLine(
     postOptimizationRaw: afterRoutingRaw,
     targetPlacement,
     taskType: line.taskType,
+    avgInputTokens: line.avgInputTokens,
   });
 
   const currentMonthlyUsd = roundUsd(currentMonthlyRaw);
@@ -355,10 +356,56 @@ export function generateOptimizationReport(params: {
     savingsBand = "minimal";
   }
 
+  const explicitItems: string[] = [];
+  const inferredItems: string[] = [];
+  let explicitCount = 0;
+  let inferredCount = 0;
+  let missingCount = 0;
+
+  for (const line of submission.lines) {
+    if (line.fieldProvenance) {
+      for (const [field, status] of Object.entries(line.fieldProvenance)) {
+        if (status === "explicit") {
+          explicitCount += 1;
+          explicitItems.push(`${line.label}: ${field}`);
+        } else if (status === "inferred") {
+          inferredCount += 1;
+          inferredItems.push(`${line.label}: ${field}`);
+        } else if (status === "missing") {
+          missingCount += 1;
+        }
+      }
+    } else {
+      const inferredSet = new Set(line.inferredFields);
+      const totalFields = 10;
+      const inf = inferredSet.size;
+      explicitCount += Math.max(0, totalFields - inf);
+      inferredCount += inf;
+      explicitItems.push(
+        `${line.label}: user-entered (${Math.max(0, totalFields - inf)} fields)`,
+      );
+      for (const field of inferredSet) {
+        inferredItems.push(`${line.label}: ${field}`);
+      }
+    }
+  }
+
+  const sanitizedInputLines = submission.lines.map((line) => ({
+    ...line,
+    label: line.label.trim(),
+  }));
+
+  const reportTitle =
+    submission.lines.length === 1
+      ? `${submission.lines[0]!.label} Cost Audit`
+      : `${submission.lines[0]!.label} + ${submission.lines.length - 1} More`;
+
   return {
     publicId,
+    reportTitle,
     createdAt,
     calculatedAt,
+    calculationVersion: "engine-v3.0",
     pricingSnapshotDate: PRICING_SNAPSHOT_DATE,
     pricingVersion: PRICING_VERSION,
     currency: "USD",
@@ -376,6 +423,14 @@ export function generateOptimizationReport(params: {
     stageCosts,
     assumptions,
     warnings,
+    provenanceSummary: {
+      explicitCount,
+      inferredCount,
+      missingCount,
+      explicitItems: explicitItems.slice(0, 16),
+      inferredItems: inferredItems.slice(0, 16),
+    },
+    inputLines: sanitizedInputLines,
     lines,
     storageBackend,
   };
