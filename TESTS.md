@@ -5,7 +5,7 @@ All automated unit tests run via Vitest (`npm run test`). End-to-end browser and
 ## Running Tests
 
 ```bash
-npm run test       # Run all Vitest unit tests (26 tests across 4 suites)
+npm run test       # Run all Vitest unit tests (29 tests across 4 suites)
 npm run test:e2e   # Run Playwright desktop & mobile E2E checks (requires build)
 ```
 
@@ -43,11 +43,14 @@ npm run test:e2e   # Run Playwright desktop & mobile E2E checks (requires build)
 3. **Invalid boundary values:** Confirms negative requests, zero input tokens, empty labels, and >100% shares fail Zod validation.
 4. **Multi-workload validation & catalog mismatch:** Validates multi-line submissions and catches provider/model mismatches.
 
-### 4. `tests/unit/public-sanitization.test.ts` (2 tests)
+### 4. `tests/unit/public-sanitization.test.ts` (5 tests)
 1. **Public report projection PII stripping:** Confirms `toPublicReportProjection` removes storage internals, `intakeMode`, and any email/company metadata.
 2. **Per-IP sliding-window rate limiter:** Verifies exceeding configured request thresholds throws `RateLimitError` with `Retry-After` seconds.
+3. **Spam honeypot & bounded JSON size:** Confirms populated honeypot fields fail `LeadCaptureSchema` and oversized payloads (>64 KB) return `413 PAYLOAD_TOO_LARGE`.
+4. **Duplicate lead capture idempotency:** Verifies repeated email submissions for the same report suppress duplicate records and outbound email spam cleanly.
+5. **Deterministic recalculation:** Confirms `recalculateReportFromExisting` produces a new versioned report from stored input lines.
 
 ### 5. `tests/e2e/smoke.spec.ts` (3 browser suites × desktop + mobile)
 1. **Landing page & overflow check:** Confirms `/` renders cleanly without horizontal overflow and navigates to `/analyze`.
-2. **Multi-step wizard, AI fallback, multi-workload actions, reload persistence & confirmation gate:** Exercises empty initial intake, example insertion, AI fallback, provider/model radio selection, add/duplicate/collapse/expand lines, `page.reload()` persistence, required assumption confirmation checkbox, and `/results/[id]` → `/report/[id]` navigation.
-3. **Public report, tablet layout, legal routes & OG image:** Confirms `/analyze`, `/results/demo-support-saas`, `/report/demo-support-saas`, `/privacy`, and `/terms` return HTTP 200 without tablet overflow (`768px`) and `/api/og/demo-support-saas` returns `image/png`.
+2. **End-to-end wizard, 5-KPI dashboard, share dialog, lead capture & PII-free public link:** Exercises AI fallback, provider/model selection, multi-workload actions, reload persistence, confirmation gate, 5 KPI cards, expandable assumptions, share modal, email lead capture, and verifies `/report/[id]` strips `email` and `companyName`.
+3. **Public report, OG/Twitter metadata, tablet layout, legal routes & OG image:** Confirms `/analyze`, `/results/demo-support-saas`, `/report/demo-support-saas`, `/privacy`, and `/terms` return HTTP 200 without tablet overflow (`768px`), verifies `og:image` + `twitter:card` tags, and validates `image/png` from `/api/og/demo-support-saas`.

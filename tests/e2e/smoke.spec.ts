@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive checks", () => {
+test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboard, and responsive checks", () => {
   test("landing page renders key sections without horizontal overflow", async ({
     page,
   }) => {
@@ -25,7 +25,7 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive c
     await expect(page).toHaveURL(/\/analyze/);
   });
 
-  test("multi-step wizard supports AI fallback, provider selection, multi-workload actions, reload persistence, and confirmation gate", async ({
+  test("multi-step wizard, results 5-KPI dashboard, share dialog, assumptions, lead capture, and public report work end-to-end", async ({
     page,
   }) => {
     await page.goto("/analyze");
@@ -53,7 +53,7 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive c
     await page.getByRole("radio", { name: /Anthropic/i }).click();
     await page.getByRole("radio", { name: /Claude Sonnet 5.5/i }).click();
 
-    // Step 3: Multi-workload operations (missing validation, edit, add, duplicate, collapse/expand)
+    // Step 3: Multi-workload operations (edit, add, duplicate, collapse/expand)
     await page
       .getByRole("button", { name: /Continue to workload details/i })
       .click();
@@ -72,7 +72,6 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive c
     await page.getByRole("button", { name: /Duplicate workload 1/i }).click();
     await expect(page.getByTestId("workload-line-2")).toBeVisible();
 
-    // Collapse & expand first workload card
     await page.getByRole("button", { name: /Collapse workload 1/i }).click();
     await page.getByRole("button", { name: /Expand workload 1/i }).click();
 
@@ -92,30 +91,56 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive c
     });
     await expect(proceedButton).toBeDisabled();
 
-    await page
-      .getByLabel(/I confirm these workload values/i)
-      .check();
+    await page.getByLabel(/I confirm these workload values/i).check();
     await expect(proceedButton).toBeEnabled();
     await proceedButton.click();
 
-    // Step 5: Calculate report & navigate to results + public URL
+    // Step 5: Calculate report & verify 5 KPI cards on /results/[id]
     await page
       .getByRole("button", { name: /Calculate Optimization Report/i })
       .click();
 
     await expect(page).toHaveURL(/\/results\/rep_/);
-    await expect(
-      page.getByText(/Current Monthly Spend/i).first(),
-    ).toBeVisible();
+    for (const kpiTitle of [
+      "Current Monthly Spend",
+      "Optimized Monthly Spend",
+      "Monthly Savings",
+      "Annual Savings",
+      "Savings Percentage",
+    ]) {
+      await expect(page.getByText(kpiTitle).first()).toBeVisible();
+    }
 
+    // Expand assumptions & confidence panel
+    await page.getByRole("button", { name: /Expand assumptions/i }).click();
+    await expect(page.getByText(/1\. Verified pricing/i)).toBeVisible();
+    await expect(page.getByText(/4\. Optimization assumptions/i)).toBeVisible();
+
+    // Open share dialog
+    await page.getByRole("button", { name: /Share report/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Share sanitized public report/i }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Close dialog/i }).click();
+
+    // Submit lead capture form (after results)
+    await page.getByLabel(/Work or personal email/i).fill("cto@acme-test.example");
+    await page.getByLabel(/Company name/i).fill("Acme Secret Labs");
+    await page.getByRole("button", { name: /Email me this report/i }).click();
+    await expect(page.getByText(/Saved successfully/i)).toBeVisible();
+
+    // Navigate to public shareable report and verify PII is never exposed
     await page.getByRole("link", { name: /View public URL/i }).click();
     await expect(page).toHaveURL(/\/report\/rep_/);
     await expect(
       page.getByText(/Public Shareable Report \(PII stripped\)/i),
     ).toBeVisible();
+    const bodyText = await page.locator("body").innerText();
+    expect(bodyText).not.toContain("cto@acme-test.example");
+    expect(bodyText).not.toContain("Acme Secret Labs");
   });
 
-  test("static trust pages, demo report, tablet layout, and OG image resolve cleanly", async ({
+  test("static trust pages, demo report, OG metadata, tablet layout, and OG PNG resolve cleanly", async ({
     page,
     request,
   }) => {
@@ -136,6 +161,16 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, and responsive c
       );
       expect(overflow).toBe(false);
     }
+
+    await page.goto("/report/demo-support-saas");
+    const ogImage = await page
+      .locator('meta[property="og:image"]')
+      .getAttribute("content");
+    const twitterCard = await page
+      .locator('meta[name="twitter:card"]')
+      .getAttribute("content");
+    expect(ogImage).toContain("/api/og/demo-support-saas");
+    expect(twitterCard).toBe("summary_large_image");
 
     const ogResponse = await request.get("/api/og/demo-support-saas");
     expect(ogResponse.status()).toBe(200);
