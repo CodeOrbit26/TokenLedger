@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
-import { PRICING_VERSION } from "@/lib/catalog/pricing";
+import { PRICING_SNAPSHOT_ID, PRICING_VERSION } from "@/lib/catalog/pricing";
 import { getSupabaseServerClient } from "@/lib/db/supabase-server";
 import { generateOptimizationReport } from "@/lib/engine/optimization-engine";
-import { NotFoundError } from "@/lib/errors";
+import { ForbiddenError, GoneError, NotFoundError } from "@/lib/errors";
 import {
   DEMO_REPORT_ID,
   DEMO_SUPPORT_SAAS_SUBMISSION,
@@ -15,10 +15,21 @@ import {
 } from "@/lib/schemas/report";
 import type { LeadCaptureInput } from "@/lib/schemas/lead";
 import type { WorkloadSubmissionInput } from "@/lib/schemas/workload";
+import { sha256Hex } from "@/lib/security/crypto";
+
+export interface ReportShareMeta {
+  readonly isPublic: boolean;
+  readonly sharedAt: string | null;
+  readonly expiresAt: string | null;
+  readonly revokedAt: string | null;
+  readonly ownerUserId: string | null;
+  readonly ownerTokenHash: string | null;
+}
 
 interface LocalReportRecord {
   submission: WorkloadSubmissionInput;
   report: OptimizationReport;
+  shareMeta?: ReportShareMeta;
 }
 
 const LOCAL_DATA_DIR = process.env.VERCEL
@@ -85,11 +96,27 @@ async function appendLocalNdjson(
   });
 }
 
+export interface PersistReportOptions {
+  readonly ownerUserId?: string | null;
+  readonly ownerTokenHash?: string | null;
+  readonly isPublic?: boolean;
+  readonly expiresInHours?: number | null;
+}
+
 export async function createAndPersistReport(
   submission: WorkloadSubmissionInput,
   ipHash: string,
+  options?: PersistReportOptions,
 ): Promise<OptimizationReport> {
   const publicId = generatePublicId();
+  const isPublic = options?.isPublic ?? true;
+  const nowIso = new Date().toISOString();
+  const sharedAt = isPublic ? nowIso : null;
+  const expiresAt =
+    options?.expiresInHours && options.expiresInHours > 0
+      ? new Date(Date.now() + options.expiresInHours * 3600_000).toISOString()
+      : null;
+
   const supabase = getSupabaseServerClient();
 
   if (supabase) {
@@ -97,6 +124,7 @@ export async function createAndPersistReport(
       publicId,
       submission,
       storageBackend: "supabase",
+      createdAt: nowIso,
     });
 
     const workloadPublicId = `wrk_${crypto.randomBytes(6).toString("hex")}`;
@@ -104,10 +132,13 @@ export async function createAndPersistReport(
       .from("workloads")
       .insert({
         public_id: workloadPublicId,
+        owner_user_id: options?.ownerUserId ?? null,
         intake_mode: submission.intakeMode,
         raw_prompt_text: submission.rawPromptText ?? null,
         ai_inferred_metadata: {
           lineCount: submission.lines.length,
+          currency: submission.currency ?? "USD",
+          rankingObjective: submission.rankingObjective ?? "best_cost_quality",
         },
       })
       .select("id")
@@ -146,6 +177,8 @@ export async function createAndPersistReport(
       .insert({
         public_id: report.publicId,
         workload_id: workloadRow.id,
+        owner_user_id: options?.ownerUserId ?? null,
+        owner_token_hash: options?.ownerTokenHash ?? null,
         currency: report.currency,
         current_monthly_usd: report.currentMonthlyUsd,
         optimized_monthly_usd: report.optimizedMonthlyUsd,
@@ -156,6 +189,26 @@ export async function createAndPersistReport(
         lever_breakdown: report.leverBreakdown,
         line_recommendations: report.lines,
         pricing_snapshot_date: report.pricingSnapshotDate,
+        pricing_snapshot_id: report.pricingSnapshotId ?? PRICING_SNAPSHOT_ID,
+        calculation_version: report.calculationVersion,
+        ranking_objective: report.rankingObjective ?? "best_cost_quality",
+        fx_rate_used: report.fxRateUsed ?? 1.0,
+        is_public: isPublic,
+        shared_at: sharedAt,
+        expires_at: expiresAt,
+        revoked_at: null,
+        report_metadata: {
+          reportTitle: report.reportTitle,
+          pricingVersion: report.pricingVersion,
+          fxSnapshotDate: report.fxSnapshotDate,
+          fxDisclaimer: report.fxDisclaimer,
+          costPerRequestUsd: report.costPerRequestUsd,
+          costPerMillionTokensUsd: report.costPerMillionTokensUsd,
+          stageCosts: report.stageCosts,
+          reportStrategyBreakdown: report.reportStrategyBreakdown,
+          assumptions: report.assumptions,
+          provenanceSummary: report.provenanceSummary,
+        },
       })
       .select("id")
       .single();
@@ -174,6 +227,7 @@ export async function createAndPersistReport(
       metadata: {
         intakeMode: submission.intakeMode,
         lineCount: submission.lines.length,
+        pricingVersion: report.pricingVersion,
       },
     });
 
@@ -184,32 +238,56 @@ export async function createAndPersistReport(
     publicId,
     submission,
     storageBackend: "local_dev_fallback",
+    createdAt: nowIso,
   });
-  await writeLocalReport(publicId, { submission, report });
+
+  await writeLocalReport(publicId, {
+    submission,
+    report,
+    shareMeta: {
+      isPublic,
+      sharedAt,
+      expiresAt,
+      revokedAt: null,
+      ownerUserId: options?.ownerUserId ?? null,
+      ownerTokenHash: options?.ownerTokenHash ?? null,
+    },
+  });
   await appendLocalNdjson(LOCAL_EVENTS_PATH, {
     eventType: "report_created",
     reportPublicId: publicId,
     ipHash,
     estimatedCostUsd: 0,
     metadata: { intakeMode: submission.intakeMode },
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
   });
 
   return report;
 }
 
-export async function getReportByPublicId(
-  publicId: string,
-): Promise<OptimizationReport> {
+export async function getReportWithShareMetaByPublicId(publicId: string): Promise<{
+  report: OptimizationReport;
+  shareMeta: ReportShareMeta;
+}> {
   if (publicId === DEMO_REPORT_ID) {
-    return generateOptimizationReport({
-      publicId: DEMO_REPORT_ID,
-      submission: DEMO_SUPPORT_SAAS_SUBMISSION,
-      storageBackend: getSupabaseServerClient()
-        ? "supabase"
-        : "local_dev_fallback",
-      createdAt: "2026-12-16T12:00:00.000Z",
-    });
+    return {
+      report: generateOptimizationReport({
+        publicId: DEMO_REPORT_ID,
+        submission: DEMO_SUPPORT_SAAS_SUBMISSION,
+        storageBackend: getSupabaseServerClient()
+          ? "supabase"
+          : "local_dev_fallback",
+        createdAt: "2026-12-16T12:00:00.000Z",
+      }),
+      shareMeta: {
+        isPublic: true,
+        sharedAt: "2026-12-16T12:00:00.000Z",
+        expiresAt: null,
+        revokedAt: null,
+        ownerUserId: null,
+        ownerTokenHash: null,
+      },
+    };
   }
 
   const supabase = getSupabaseServerClient();
@@ -217,7 +295,7 @@ export async function getReportByPublicId(
     const { data, error } = await supabase
       .from("reports")
       .select(
-        "public_id, created_at, pricing_snapshot_date, currency, current_monthly_usd, optimized_monthly_usd, annual_savings_usd, meterline_monthly_usd, meterline_annual_savings_usd, savings_band, lever_breakdown, line_recommendations, workloads!inner(intake_mode, workload_lines(line_order, label, provider, model_slug, monthly_requests, avg_input_tokens, avg_output_tokens, task_type, quality_requirement, repeated_prefix_share, batch_eligible_share, inferred_fields))",
+        "public_id, created_at, pricing_snapshot_date, pricing_snapshot_id, calculation_version, ranking_objective, fx_rate_used, report_metadata, is_public, shared_at, expires_at, revoked_at, owner_user_id, owner_token_hash, currency, current_monthly_usd, optimized_monthly_usd, annual_savings_usd, meterline_monthly_usd, meterline_annual_savings_usd, savings_band, lever_breakdown, line_recommendations, workloads!inner(intake_mode, workload_lines(line_order, label, provider, model_slug, monthly_requests, avg_input_tokens, avg_output_tokens, task_type, quality_requirement, repeated_prefix_share, batch_eligible_share, inferred_fields))",
       )
       .eq("public_id", publicId)
       .single();
@@ -225,6 +303,19 @@ export async function getReportByPublicId(
     if (error || !data) {
       throw new NotFoundError(`Report "${publicId}" was not found.`);
     }
+
+    const meta = (data.report_metadata ?? {}) as {
+      reportTitle?: string;
+      pricingVersion?: string;
+      fxSnapshotDate?: string;
+      fxDisclaimer?: string;
+      costPerRequestUsd?: number;
+      costPerMillionTokensUsd?: number;
+      stageCosts?: OptimizationReport["stageCosts"];
+      reportStrategyBreakdown?: OptimizationReport["reportStrategyBreakdown"];
+      assumptions?: string[];
+      provenanceSummary?: OptimizationReport["provenanceSummary"];
+    };
 
     const currentMonthlyUsd = Number(data.current_monthly_usd);
     const optimizedMonthlyUsd = Number(data.optimized_monthly_usd);
@@ -239,7 +330,7 @@ export async function getReportByPublicId(
     );
 
     const workloadMeta = data.workloads as unknown as {
-      intake_mode?: "manual" | "plain_english";
+      intake_mode?: OptimizationReport["intakeMode"];
       workload_lines?: Array<{
         line_order: number;
         label: string;
@@ -300,19 +391,25 @@ export async function getReportByPublicId(
           )
         : 0;
     const reportTitle =
-      lineList.length === 1
+      meta.reportTitle ??
+      (lineList.length === 1
         ? `${lineList[0]!.lineLabel} Cost Audit`
-        : `${lineList[0]?.lineLabel ?? "LLM Workload"} + ${Math.max(0, lineList.length - 1)} More`;
+        : `${lineList[0]?.lineLabel ?? "LLM Workload"} + ${Math.max(0, lineList.length - 1)} More`);
 
-    return OptimizationReportSchema.parse({
+    const parsedReport = OptimizationReportSchema.parse({
       publicId: data.public_id,
       reportTitle,
       createdAt: data.created_at,
       calculatedAt: data.created_at,
-      calculationVersion: "engine-v3.0",
+      calculationVersion: data.calculation_version ?? "engine-v4.0",
       pricingSnapshotDate: String(data.pricing_snapshot_date).slice(0, 10),
-      pricingVersion: PRICING_VERSION,
-      currency: "USD",
+      pricingSnapshotId: data.pricing_snapshot_id ?? PRICING_SNAPSHOT_ID,
+      pricingVersion: meta.pricingVersion ?? PRICING_VERSION,
+      currency: data.currency ?? "USD",
+      fxRateUsed: Number(data.fx_rate_used ?? 1.0),
+      fxSnapshotDate: meta.fxSnapshotDate,
+      fxDisclaimer: meta.fxDisclaimer,
+      rankingObjective: data.ranking_objective ?? "best_cost_quality",
       intakeMode: workloadMeta?.intake_mode ?? "manual",
       currentMonthlyUsd,
       optimizedMonthlyUsd,
@@ -322,9 +419,11 @@ export async function getReportByPublicId(
       meterlineMonthlyUsd,
       meterlineAdditionalMonthlySavingsUsd,
       meterlineAnnualSavingsUsd: Number(data.meterline_annual_savings_usd),
+      costPerRequestUsd: meta.costPerRequestUsd,
+      costPerMillionTokensUsd: meta.costPerMillionTokensUsd,
       savingsBand: data.savings_band,
       leverBreakdown: levers,
-      stageCosts: {
+      stageCosts: meta.stageCosts ?? {
         baselineUsd: currentMonthlyUsd,
         afterDowngradeUsd,
         afterCachingUsd,
@@ -332,23 +431,148 @@ export async function getReportByPublicId(
         afterRoutingUsd: optimizedMonthlyUsd,
         afterMeterlineUsd: meterlineMonthlyUsd,
       },
-      assumptions: [
-        "Levers execute sequentially without double-counting: Baseline → Downgrade → Caching → Batch → Routing → Meterline.",
+      reportStrategyBreakdown: meta.reportStrategyBreakdown,
+      assumptions: meta.assumptions ?? [
+        "Levers execute sequentially without double-counting: Baseline → Downgrade → Caching → Batch → Distribution → Routing → Meterline.",
       ],
       warnings: Array.from(
         new Set(lineList.flatMap((line) => line.warnings ?? [])),
       ),
+      provenanceSummary: meta.provenanceSummary,
       inputLines: mappedInputLines.length > 0 ? mappedInputLines : undefined,
       lines: lineList,
       storageBackend: "supabase",
     });
+
+    return {
+      report: parsedReport,
+      shareMeta: {
+        isPublic: data.is_public ?? true,
+        sharedAt: data.shared_at ?? null,
+        expiresAt: data.expires_at ?? null,
+        revokedAt: data.revoked_at ?? null,
+        ownerUserId: data.owner_user_id ?? null,
+        ownerTokenHash: data.owner_token_hash ?? null,
+      },
+    };
   }
 
   const entry = await readLocalReport(publicId);
   if (!entry) {
     throw new NotFoundError(`Report "${publicId}" was not found.`);
   }
-  return entry.report;
+  return {
+    report: entry.report,
+    shareMeta: entry.shareMeta ?? {
+      isPublic: true,
+      sharedAt: entry.report.createdAt,
+      expiresAt: null,
+      revokedAt: null,
+      ownerUserId: null,
+      ownerTokenHash: null,
+    },
+  };
+}
+
+export async function getReportByPublicId(
+  publicId: string,
+): Promise<OptimizationReport> {
+  const { report } = await getReportWithShareMetaByPublicId(publicId);
+  return report;
+}
+
+export function assertPublicShareAccessible(meta: ReportShareMeta): void {
+  if (meta.revokedAt) {
+    throw new GoneError("This shared report link has been revoked by its owner.");
+  }
+  if (!meta.isPublic) {
+    throw new ForbiddenError(
+      "This report is private. Enable public sharing on the results page to generate a shareable link.",
+    );
+  }
+  if (meta.expiresAt && new Date(meta.expiresAt).getTime() <= Date.now()) {
+    throw new GoneError("This shared report link has expired.");
+  }
+}
+
+export async function updateReportShareState(params: {
+  publicId: string;
+  isPublic: boolean;
+  expiresInHours?: number | null;
+  revokeNow?: boolean;
+  actorUserId?: string | null;
+  ownerEditToken?: string | null;
+}): Promise<ReportShareMeta> {
+  if (params.publicId === DEMO_REPORT_ID) {
+    throw new ForbiddenError(
+      "The public sample analysis cannot be modified or revoked.",
+    );
+  }
+
+  const existing = await getReportWithShareMetaByPublicId(params.publicId);
+  const { shareMeta } = existing;
+
+  // Authorize when an owner user or owner token is anchored on the report
+  if (shareMeta.ownerUserId || shareMeta.ownerTokenHash) {
+    const userMatch =
+      Boolean(params.actorUserId) &&
+      shareMeta.ownerUserId === params.actorUserId;
+    const tokenMatch =
+      Boolean(params.ownerEditToken) &&
+      Boolean(shareMeta.ownerTokenHash) &&
+      sha256Hex(params.ownerEditToken!) === shareMeta.ownerTokenHash;
+
+    if (!userMatch && !tokenMatch) {
+      throw new ForbiddenError(
+        "Missing valid report owner session or edit token to alter sharing status.",
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextMeta: ReportShareMeta = {
+    isPublic: params.revokeNow ? false : params.isPublic,
+    sharedAt:
+      params.revokeNow || !params.isPublic
+        ? shareMeta.sharedAt
+        : (shareMeta.sharedAt ?? nowIso),
+    expiresAt: params.revokeNow
+      ? null
+      : params.expiresInHours && params.expiresInHours > 0
+        ? new Date(Date.now() + params.expiresInHours * 3600_000).toISOString()
+        : null,
+    revokedAt: params.revokeNow ? nowIso : null,
+    ownerUserId: shareMeta.ownerUserId,
+    ownerTokenHash: shareMeta.ownerTokenHash,
+  };
+
+  const supabase = getSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase
+      .from("reports")
+      .update({
+        is_public: nextMeta.isPublic,
+        shared_at: nextMeta.sharedAt,
+        expires_at: nextMeta.expiresAt,
+        revoked_at: nextMeta.revokedAt,
+      })
+      .eq("public_id", params.publicId);
+
+    if (error) {
+      throw new Error(`Failed to update report share status: ${error.message}`);
+    }
+    return nextMeta;
+  }
+
+  const localEntry = await readLocalReport(params.publicId);
+  if (!localEntry) {
+    throw new NotFoundError(`Report "${params.publicId}" was not found.`);
+  }
+  await writeLocalReport(params.publicId, {
+    ...localEntry,
+    shareMeta: nextMeta,
+  });
+  return nextMeta;
 }
 
 export async function findExistingLeadForReport(

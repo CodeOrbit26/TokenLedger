@@ -4,26 +4,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
   {
     variants: {
       variant: {
         primary:
-          "bg-[#0b1526] text-white hover:bg-[#1e293b] shadow-[0_1px_2px_rgba(11,21,38,0.08)]",
+          "bg-[var(--bg-inverted)] text-[var(--text-inverted)] hover:opacity-90 border border-[var(--bg-inverted)] dark:border-[var(--border-strong)]",
         accent:
-          "bg-[#0f766e] text-white hover:bg-[#115e59] shadow-[0_1px_2px_rgba(15,118,110,0.2)]",
+          "bg-[var(--accent-primary)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] border border-[var(--accent-primary)]",
         secondary:
-          "bg-slate-100 text-[#0b1526] hover:bg-slate-200/80 border border-slate-200",
+          "bg-[var(--bg-surface-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] border border-[var(--border-default)]",
         outline:
-          "border border-slate-200 bg-white text-[#0b1526] hover:bg-slate-50 hover:border-slate-300",
-        ghost: "text-slate-700 hover:bg-slate-100 hover:text-[#0b1526]",
-        danger: "bg-red-600 text-white hover:bg-red-700",
+          "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)]",
+        ghost:
+          "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)]",
+        danger:
+          "bg-[var(--danger)] text-white hover:opacity-90 border border-[var(--danger)]",
       },
       size: {
         sm: "h-8 px-3 text-xs",
-        md: "h-10 px-4 text-sm",
-        lg: "h-11 px-5 text-sm",
-        icon: "h-9 w-9",
+        md: "h-9 px-4 text-sm",
+        lg: "h-10.5 px-5 text-sm font-medium",
+        icon: "h-8.5 w-8.5",
       },
     },
     defaultVariants: {

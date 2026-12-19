@@ -1,29 +1,30 @@
 import type { Metadata } from "next";
+import { getIntegrationStatus } from "@/config/env";
 import { WorkloadWorkbench } from "@/components/analyze/workload-workbench";
-import { Badge } from "@/components/ui/badge";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Analyze LLM Workload",
   description:
-    "Describe your LLM traffic in plain English or build multi-line token estimates across 6 providers with zero login.",
+    "Focused step-by-step workload cost audit across 9 verified LLM providers.",
 };
 
 export default function AnalyzePage() {
+  const { openaiConfigured } = getIntegrationStatus();
+
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-14">
-      <div className="mb-8 max-w-2xl">
-        <Badge variant="accent">No login required</Badge>
-        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.025em] text-[#0b1526] sm:text-4xl">
-          Analyze your LLM workload
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mb-6">
+        <h1 className="font-sans text-2xl font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:text-[1.75rem]">
+          Analyze workload
         </h1>
-        <p className="mt-2.5 text-sm text-slate-600 sm:text-base leading-relaxed">
-          Start with plain-English notes or configure exact request volumes,
-          token ratios, quality bars, and cacheable prefixes. Draft changes
-          automatically persist across reloads.
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
+          Five focused steps to audit baseline LLM spending and compute non-double-counted savings.
         </p>
       </div>
 
-      <WorkloadWorkbench />
+      <WorkloadWorkbench aiIntakeConfigured={openaiConfigured} />
     </div>
   );
 }

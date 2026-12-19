@@ -1,8 +1,14 @@
 import { z } from "zod";
 import {
+  CURRENCY_VALUES,
   FIELD_PROVENANCE_VALUES,
+  INTAKE_MODE_VALUES,
+  LINE_DATA_SOURCE_VALUES,
+  MODALITY_VALUES,
   PROVIDER_VALUES,
   QUALITY_REQUIREMENT_VALUES,
+  RANKING_OBJECTIVE_VALUES,
+  REGION_VALUES,
   TASK_TYPE_VALUES,
   type FieldProvenanceStatus,
   type WorkloadProvenanceField,
@@ -91,6 +97,33 @@ export const WorkloadLineSchema = z.object({
     .number()
     .min(0, "Batch-eligible share must be between 0% and 100%.")
     .max(1, "Batch-eligible share must be between 0% and 100%."),
+  cachedInputTokensMonthly: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .optional(),
+  latencySlaMs: z.coerce
+    .number()
+    .int()
+    .min(50)
+    .max(120_000)
+    .nullable()
+    .optional(),
+  minContextTokens: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(2_000_000)
+    .nullable()
+    .optional(),
+  requiredModalities: z.array(z.enum(MODALITY_VALUES)).min(1).optional(),
+  requireToolCalling: z.boolean().optional(),
+  requireStructuredOutput: z.boolean().optional(),
+  region: z.enum(REGION_VALUES).optional(),
+  offPeakShare: z.coerce.number().min(0).max(1).optional(),
+  tokenReductionShare: z.coerce.number().min(0).max(0.6).optional(),
+  outputReductionShare: z.coerce.number().min(0).max(0.6).optional(),
+  dataSource: z.enum(LINE_DATA_SOURCE_VALUES).optional(),
   inferredFields: z.array(z.string()).default([]),
   fieldProvenance: WorkloadFieldProvenanceSchema.optional(),
 });
@@ -98,7 +131,9 @@ export const WorkloadLineSchema = z.object({
 export type WorkloadLineInput = z.infer<typeof WorkloadLineSchema>;
 
 export const WorkloadSubmissionSchema = z.object({
-  intakeMode: z.enum(["manual", "plain_english"]).default("manual"),
+  intakeMode: z.enum(INTAKE_MODE_VALUES).default("manual"),
+  currency: z.enum(CURRENCY_VALUES).default("USD").optional(),
+  rankingObjective: z.enum(RANKING_OBJECTIVE_VALUES).default("best_cost_quality").optional(),
   rawPromptText: z
     .string()
     .trim()

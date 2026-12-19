@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { brandConfig } from "@/config/brand";
 import { AppProviders } from "@/components/layout/providers";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import "./globals.css";
 
-const geistSans = Geist({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-geist-mono",
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -25,8 +27,11 @@ export const metadata: Metadata = {
     template: `%s | ${brandConfig.appName}`,
   },
   description:
-    "Analyze your production LLM API spend across OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq Llama. Identify safe model downgrades, prompt caching, batching, and routing savings.",
+    "Compare published LLM token rates across 9 providers and calculate deterministic savings with no double-counting.",
 };
+
+// Default to clean light theme unless user explicitly selected 'dark'
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tokenledger_theme');var r=document.documentElement;if(t==='dark'){r.classList.remove('light');r.classList.add('dark');}else{r.classList.remove('dark');r.classList.add('light');}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -36,9 +41,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+      className={`light ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="flex min-h-screen flex-col bg-white text-[#0b1526] antialiased">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased">
         <AppProviders>
           <Navbar />
           <main className="flex-1">{children}</main>

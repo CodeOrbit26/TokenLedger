@@ -1,18 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Eraser, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Eraser, FileSpreadsheet, Loader2 } from "lucide-react";
 import type { ExtractedWorkloadLine } from "@/lib/schemas/workload";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SpotlightSurface } from "@/components/ui/motion";
 import { Textarea } from "@/components/ui/textarea";
 
 export const INTAKE_PLACEHOLDER =
@@ -27,10 +20,6 @@ export const PLAIN_ENGLISH_EXAMPLES: Array<{ label: string; text: string }> = [
     label: "Claude Coding + Gemini RAG",
     text: "Our engineering team runs Claude Opus 5.5 for about 25,000 PR code reviews a month (roughly 6,000 input tokens and 850 output tokens) plus 120,000 internal docs Q&A queries on Gemini 4 Carbon.",
   },
-  {
-    label: "Customer Triage & Summaries",
-    text: "We process 90,000 inbound emails per month using GPT-4o to summarize threads (~2,500 input tokens, ~350 output tokens) and can defer 80% of batch digests up to 24 hours.",
-  },
 ];
 
 export interface ExtractionSummary {
@@ -41,16 +30,22 @@ export interface ExtractionSummary {
 export function PlainEnglishIntakePanel({
   description,
   onDescriptionChange,
+  aiConfigured = true,
   isParsing,
   extractionResult,
   fallbackAlert,
+  validationError,
+  showImporter,
+  onToggleImporter,
+  importerSlot,
   onExtract,
   onClear,
-  onSkipToManual,
-  onProceedToReview,
+  onContinue,
+  onProceedExtracted,
 }: {
   description: string;
   onDescriptionChange: (value: string) => void;
+  aiConfigured?: boolean;
   isParsing: boolean;
   extractionResult: ExtractionSummary | null;
   fallbackAlert: {
@@ -58,200 +53,195 @@ export function PlainEnglishIntakePanel({
     title: string;
     message: string;
   } | null;
+  validationError: string | null;
+  showImporter: boolean;
+  onToggleImporter: () => void;
+  importerSlot?: React.ReactNode;
   onExtract: () => void;
   onClear: () => void;
-  onSkipToManual: () => void;
-  onProceedToReview: () => void;
+  onContinue: () => void;
+  onProceedExtracted: () => void;
 }) {
   const charCount = description.length;
   const trimmedCount = description.trim().length;
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="accent">Step 1 · Natural-Language Intake (Optional)</Badge>
-          <span className="font-mono text-xs text-slate-500">
-            AI extracts fields only · Math stays deterministic
-          </span>
-        </div>
-        <CardTitle className="mt-1">
-          Describe your LLM workload in plain English
-        </CardTitle>
-        <CardDescription>
-          Mention models, monthly volume, repeated prompts, or batch timing. Any
-          omitted token counts stay visibly marked as{" "}
-          <strong>Missing</strong>—we never silently invent numbers.
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-5">
-        <div>
-          <p className="mb-2 text-xs font-medium text-slate-600">
-            Insert an example description (optional — not treated as your data
-            until clicked):
+    <SpotlightSurface className="space-y-6 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-7">
+      <div className="space-y-1.5">
+        <h2 className="font-sans text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+          Describe your LLM usage
+        </h2>
+        <p className="text-sm text-[var(--text-muted)]">
+          Explain your workloads in plain English to pre-fill fields automatically, or skip directly to provider selection. Unmentioned numbers stay marked Missing until you confirm them.
+        </p>
+        {!aiConfigured ? (
+          <p className="rounded-xs border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-muted)]">
+            Live AI extraction is unavailable in this environment (
+            <span className="font-mono text-[var(--text-secondary)]">
+              OPENAI_API_KEY
+            </span>{" "}
+            not configured on server). Example prompts, CSV/JSON/billing import, and manual entry remain available below.
           </p>
-          <div className="flex flex-wrap gap-2">
+        ) : null}
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="plain-english-input"
+            className="text-xs font-medium text-[var(--text-secondary)]"
+          >
+            Workload description
+          </label>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="text-[var(--text-subtle)]">
+              Example templates (optional):
+            </span>
             {PLAIN_ENGLISH_EXAMPLES.map((example) => (
-              <Button
+              <button
                 key={example.label}
                 type="button"
-                variant="outline"
-                size="sm"
                 onClick={() => onDescriptionChange(example.text)}
+                className="cursor-pointer text-[var(--accent-text)] underline-offset-4 hover:underline"
               >
                 {example.label}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="plain-english-input"
-            className="mb-1.5 block text-xs font-medium text-slate-700"
-          >
-            Workload description
-          </label>
-          <Textarea
-            id="plain-english-input"
-            value={description}
-            maxLength={2000}
-            rows={4}
-            onChange={(e) => onDescriptionChange(e.target.value)}
-            placeholder={INTAKE_PLACEHOLDER}
-            aria-describedby="plain-english-helper"
-          />
-          <div
-            id="plain-english-helper"
-            className="mt-1.5 flex items-center justify-between text-xs text-slate-500"
-          >
-            <span>
-              Minimum 12 characters for AI extraction, or skip directly to
-              structured selection.
-            </span>
-            <span
-              className="font-mono tabular-nums"
-              data-testid="intake-char-counter"
-            >
-              {charCount}/2000
-            </span>
-          </div>
-        </div>
+        <Textarea
+          id="plain-english-input"
+          value={description}
+          maxLength={2000}
+          rows={4}
+          hasError={Boolean(validationError)}
+          onChange={(e) => onDescriptionChange(e.target.value)}
+          placeholder={INTAKE_PLACEHOLDER}
+          aria-describedby="plain-english-helper"
+        />
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div
+          id="plain-english-helper"
+          className="flex items-center justify-between text-xs text-[var(--text-subtle)]"
+        >
+          <span>
+            {validationError ? (
+              <span className="text-[var(--danger)]">{validationError}</span>
+            ) : (
+              "At least 12 characters for AI parsing, or leave empty to set up manually."
+            )}
+          </span>
+          <span
+            className="font-mono tabular-nums"
+            data-testid="intake-char-counter"
+          >
+            {charCount}/2000
+          </span>
+        </div>
+      </div>
+
+      {trimmedCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="accent"
+            variant="secondary"
+            size="sm"
             disabled={isParsing || trimmedCount < 12}
             onClick={onExtract}
           >
             {isParsing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Extracting workload...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                Extracting...
               </>
             ) : (
-              <>
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Extract structured workloads
-              </>
+              "Extract structured workloads"
             )}
           </Button>
 
           <Button
             type="button"
-            variant="outline"
-            disabled={charCount === 0 || isParsing}
+            variant="ghost"
+            size="sm"
+            disabled={isParsing}
             onClick={onClear}
           >
-            <Eraser className="h-4 w-4" aria-hidden="true" />
+            <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
             Clear
           </Button>
-
-          <Button type="button" variant="ghost" onClick={onSkipToManual}>
-            Skip to manual setup
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
         </div>
+      ) : null}
 
-        {fallbackAlert ? (
-          <Alert variant={fallbackAlert.variant} title={fallbackAlert.title}>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span>{fallbackAlert.message}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onSkipToManual}
-                className="shrink-0"
-              >
-                Continue manually
-              </Button>
-            </div>
-          </Alert>
-        ) : null}
-
-        {extractionResult ? (
-          <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50/40 p-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-[#0b1526]">
-                  Extracted {extractionResult.lines.length} workload{" "}
-                  {extractionResult.lines.length === 1 ? "line" : "lines"}
-                </p>
-                {extractionResult.notes ? (
-                  <p className="text-xs text-slate-600">
-                    {extractionResult.notes}
-                  </p>
-                ) : null}
-              </div>
-              <Button
-                type="button"
-                variant="accent"
-                size="sm"
-                onClick={onProceedToReview}
-              >
-                Review &amp; complete extracted fields
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2">
-              {extractionResult.lines.map((line, idx) => {
-                const entries = Object.entries(line.fieldProvenance);
-                const explicitCount = entries.filter(
-                  ([, s]) => s === "explicit",
-                ).length;
-                const inferredCount = entries.filter(
-                  ([, s]) => s === "inferred",
-                ).length;
-                const missingFields = entries
-                  .filter(([, s]) => s === "missing")
-                  .map(([k]) => k);
-
-                return (
-                  <div
-                    key={`${line.label}-${idx}`}
-                    className="rounded-lg border border-slate-200 bg-white p-3 text-xs"
-                  >
-                    <p className="font-semibold text-[#0b1526]">{line.label}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <Badge variant="emerald">{explicitCount} provided</Badge>
-                      <Badge variant="accent">{inferredCount} inferred</Badge>
-                      {missingFields.length > 0 ? (
-                        <Badge variant="warning">
-                          {missingFields.length} missing
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+      {fallbackAlert ? (
+        <Alert variant={fallbackAlert.variant} title={fallbackAlert.title}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span>{fallbackAlert.message}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onContinue}
+              className="shrink-0"
+            >
+              Continue manually
+            </Button>
           </div>
+        </Alert>
+      ) : null}
+
+      {extractionResult ? (
+        <div className="space-y-3 rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-[var(--text-primary)]">
+                Extracted {extractionResult.lines.length} workload{" "}
+                {extractionResult.lines.length === 1 ? "line" : "lines"}
+              </p>
+              {extractionResult.notes ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {extractionResult.notes}
+                </p>
+              ) : null}
+            </div>
+            <Button
+              type="button"
+              variant="accent"
+              size="sm"
+              onClick={onProceedExtracted}
+            >
+              Review extracted fields
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="border-t border-[var(--border-subtle)] pt-4">
+        <button
+          type="button"
+          onClick={onToggleImporter}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+          {showImporter
+            ? "Hide CSV / JSON / Billing importer"
+            : "Or import CSV, JSON, billing export, or read-only usage API"}
+        </button>
+
+        {showImporter && importerSlot ? (
+          <div className="mt-4">{importerSlot}</div>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+
+      <div className="flex items-center justify-end border-t border-[var(--border-default)] pt-5">
+        <Button type="button" variant="accent" onClick={onContinue} disabled={isParsing}>
+          {trimmedCount >= 12 && !extractionResult && !fallbackAlert
+            ? "Extract & Continue"
+            : "Continue"}
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+    </SpotlightSurface>
   );
 }

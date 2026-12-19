@@ -18,19 +18,22 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-10 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-sm text-[#0b1526] transition-colors",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/30 focus-visible:border-[#0d9488]",
-      "disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 [&>span]:truncate",
+      "flex h-9 w-full items-center justify-between gap-2 rounded-sm border bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-primary)] transition-colors",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/30 focus-visible:border-[var(--accent-primary)]",
+      "disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:text-[var(--text-subtle)] [&>span]:truncate",
       hasError
-        ? "border-red-400"
-        : "border-slate-200 hover:border-slate-300",
+        ? "border-[var(--danger)]"
+        : "border-[var(--border-strong)] hover:border-[var(--text-subtle)]",
       className,
     )}
     {...props}
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+      <ChevronDown
+        className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
+        aria-hidden="true"
+      />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -45,7 +48,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        "relative z-50 max-h-80 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white text-[#0b1526] shadow-[0_12px_30px_-8px_rgba(11,21,38,0.16)]",
+        "relative z-50 max-h-80 min-w-[8rem] overflow-hidden rounded-sm border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-lg",
         position === "popper" && "translate-y-1",
         className,
       )}
@@ -72,15 +75,18 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-3 text-sm outline-none transition-colors",
-      "focus:bg-slate-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex w-full cursor-pointer select-none items-center rounded-xs py-1.5 pl-8 pr-3 text-sm outline-none transition-colors",
+      "focus:bg-[var(--bg-surface-subtle)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className,
     )}
     {...props}
   >
     <span className="absolute left-2.5 flex h-4 w-4 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4 text-[#0d9488]" aria-hidden="true" />
+        <Check
+          className="h-4 w-4 text-[var(--accent-primary)]"
+          aria-hidden="true"
+        />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

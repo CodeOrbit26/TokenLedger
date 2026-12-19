@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, Menu, Layers } from "lucide-react";
+import { Menu } from "lucide-react";
 import { brandConfig } from "@/config/brand";
-import { DEMO_REPORT_ID } from "@/lib/reports/sample-workloads";
 import { cn } from "@/lib/utils";
+import { TokenLedgerMark } from "@/components/layout/brand-mark";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { ScrollProgressBar } from "@/components/ui/motion";
 import {
   Drawer,
   DrawerContent,
@@ -17,11 +19,9 @@ import {
 } from "@/components/ui/drawer";
 
 const NAV_LINKS = [
-  { href: "/#how-it-works", label: "How it works" },
-  { href: "/#providers", label: "Providers" },
-  { href: "/#capabilities", label: "Capabilities" },
-  { href: `/results/${DEMO_REPORT_ID}`, label: "Sample Report" },
-  { href: "/#faq", label: "FAQ" },
+  { href: "/catalog", label: "Catalog" },
+  { href: "/analyze", label: "Analyze" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export function Navbar() {
@@ -29,59 +29,60 @@ export function Navbar() {
   const [open, setOpen] = React.useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
-        <Link
-          href="/"
-          className="flex items-center gap-2.5 rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b1526] text-white">
-            <Layers className="h-4 w-4 text-[#2dd4bf]" aria-hidden="true" />
-          </span>
-          <span className="flex flex-col leading-none">
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#0b1526]">
+    <header className="sticky top-0 z-40 border-b border-[var(--border-default)] bg-[var(--bg-canvas)]/92 backdrop-blur-md transition-colors">
+      <ScrollProgressBar />
+      <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-6 px-5 sm:px-6">
+        <div className="flex items-center gap-8">
+          <Link
+            href="/"
+            className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)]/30"
+          >
+            <TokenLedgerMark className="h-5 w-5 shrink-0" />
+            <span className="font-sans text-[14.5px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               {brandConfig.appName}
             </span>
-            <span className="text-[11px] font-medium text-slate-500">
-              {brandConfig.productTitle} · {brandConfig.ownerName}
-            </span>
-          </span>
-        </Link>
+          </Link>
 
-        <nav
-          aria-label="Primary navigation"
-          className="hidden items-center gap-1 lg:flex"
-        >
-          {NAV_LINKS.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40",
-                  active
-                    ? "bg-slate-100 text-[#0b1526]"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-[#0b1526]",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+          <nav
+            aria-label="Primary navigation"
+            className="hidden h-14 items-center gap-6 md:flex"
+          >
+            {NAV_LINKS.map((item) => {
+              const active = pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "relative inline-flex h-full items-center text-[13.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-primary)]/30",
+                    active
+                      ? "font-medium text-[var(--text-primary)] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[var(--text-primary)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
-          <Button asChild variant="accent" size="md">
-            <Link href="/analyze">
-              {brandConfig.primaryCtaLabel}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+        <div className="hidden items-center gap-3 md:flex">
+          <Link
+            href="/login"
+            className="px-2 py-1 text-[13.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+          >
+            Sign in
+          </Link>
+          <ThemeToggle />
+          <Button asChild variant="accent" size="sm" className="h-8 px-3.5 text-[13px]">
+            <Link href="/analyze">Analyze workload</Link>
           </Button>
         </div>
 
-        <div className="flex items-center gap-2 lg:hidden">
-          <Button asChild variant="accent" size="sm">
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
+          <Button asChild variant="accent" size="sm" className="h-8 px-3 text-[13px]">
             <Link href="/analyze">Analyze</Link>
           </Button>
           <Drawer open={open} onOpenChange={setOpen}>
@@ -90,60 +91,54 @@ export function Navbar() {
                 variant="outline"
                 size="icon"
                 aria-label="Open navigation menu"
+                className="h-8 w-8 border-[var(--border-default)]"
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
               </Button>
             </DrawerTrigger>
             <DrawerContent side="right">
-              <DrawerTitle className="text-base font-semibold text-[#0b1526]">
+              <DrawerTitle className="font-sans text-sm font-semibold text-[var(--text-primary)]">
                 {brandConfig.appName}
               </DrawerTitle>
-              <DrawerDescription className="mt-1 text-xs text-slate-500">
-                {brandConfig.productTitle} by {brandConfig.ownerName}
+              <DrawerDescription className="mt-0.5 text-xs text-[var(--text-muted)]">
+                {brandConfig.productTitle}
               </DrawerDescription>
               <nav
                 aria-label="Mobile navigation"
-                className="mt-6 flex flex-col gap-1"
+                className="mt-6 flex flex-col divide-y divide-[var(--border-subtle)] border-y border-[var(--border-default)]"
               >
                 {NAV_LINKS.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setOpen(false)}
-                    className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0b1526]"
+                    className="py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     {item.label}
                   </Link>
                 ))}
                 <Link
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                  className="py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Sign in
+                </Link>
+                <Link
                   href="/privacy"
                   onClick={() => setOpen(false)}
-                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0b1526]"
+                  className="py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Privacy
                 </Link>
                 <Link
                   href="/terms"
                   onClick={() => setOpen(false)}
-                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0b1526]"
+                  className="py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Terms
                 </Link>
               </nav>
-              <div className="mt-auto border-t border-slate-100 pt-4">
-                <Button
-                  asChild
-                  variant="accent"
-                  size="lg"
-                  className="w-full"
-                  onClick={() => setOpen(false)}
-                >
-                  <Link href="/analyze">
-                    {brandConfig.primaryCtaLabel}
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </div>
             </DrawerContent>
           </Drawer>
         </div>

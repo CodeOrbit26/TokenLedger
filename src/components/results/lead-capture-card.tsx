@@ -3,7 +3,6 @@
 import * as React from "react";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 import { brandConfig } from "@/config/brand";
-import { SPEND_BANDS } from "@/lib/schemas/lead";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,12 +22,18 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 
+const SPEND_BANDS = [
+  "under_1k",
+  "1k_to_5k",
+  "5k_to_25k",
+  "25k_plus",
+] as const;
+
 const SPEND_BAND_LABELS: Record<(typeof SPEND_BANDS)[number], string> = {
-  under_500: "Under $500 / mo",
-  "500_to_2500": "$500 – $2,500 / mo",
-  "2500_to_10000": "$2,500 – $10,000 / mo",
-  "10000_to_50000": "$10,000 – $50,000 / mo",
-  over_50000: "Over $50,000 / mo",
+  under_1k: "Under $1,000 / month",
+  "1k_to_5k": "$1,000 – $5,000 / month",
+  "5k_to_25k": "$5,000 – $25,000 / month",
+  "25k_plus": "$25,000+ / month",
 };
 
 export function LeadCaptureCard({
@@ -55,16 +60,15 @@ export function LeadCaptureCard({
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [savedResult, setSavedResult] = React.useState<{
-    emailSent: boolean;
     alreadySaved: boolean;
+    emailSent: boolean;
     emailErrorReason?: string;
-    reportUrl: string;
   } | null>(null);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     setErrorMessage(null);
+    setSubmitting(true);
 
     try {
       const response = await fetch("/api/leads", {
@@ -83,35 +87,42 @@ export function LeadCaptureCard({
       });
 
       const payload = (await response.json()) as {
-        emailSent?: boolean;
         alreadySaved?: boolean;
+        emailSent?: boolean;
         emailErrorReason?: string;
-        reportUrl?: string;
         error?: { message?: string };
       };
 
       if (!response.ok) {
         setErrorMessage(
-          payload.error?.message ?? "Could not save your report request.",
+          payload.error?.message ?? "Please verify your email and try again.",
         );
         return;
       }
 
       setSavedResult({
-        emailSent: Boolean(payload.emailSent),
         alreadySaved: Boolean(payload.alreadySaved),
+        emailSent: Boolean(payload.emailSent),
         emailErrorReason: payload.emailErrorReason,
-        reportUrl: payload.reportUrl ?? `/results/${reportPublicId}`,
       });
+
       pushToast({
-        title: payload.alreadySaved ? "Already saved" : "Report saved",
+        title: payload.alreadySaved
+          ? "Already saved"
+          : payload.emailSent
+            ? "Report emailed"
+            : payload.emailErrorReason
+              ? "Saved — email failed"
+              : "Preferences saved",
         description: payload.emailSent
-          ? "Check your inbox for a direct link to this report."
-          : "Your preference is saved cleanly.",
-        variant: "success",
+          ? "Check your inbox for your full cost optimization link."
+          : payload.emailErrorReason
+            ? "Report saved, though outbound email delivery returned an error."
+            : "Saved without sending email (mail provider is not configured).",
+        variant: payload.emailSent ? "success" : "default",
       });
     } catch {
-      setErrorMessage("Network error while saving your report.");
+      setErrorMessage("Network error while submitting. Your report remains accessible.");
     } finally {
       setSubmitting(false);
     }
@@ -119,44 +130,56 @@ export function LeadCaptureCard({
 
   const heading =
     savingsBand === "minimal"
-      ? "Tell me when prices drop for my stack"
+      ? "Get notified if model prices drop"
       : savingsBand === "high"
-        ? `Save report & explore ${brandConfig.ownerName} committed rates`
+        ? `Save this report & unlock ${brandConfig.ownerName} committed capacity`
         : "Save & email this report";
 
   const description =
     savingsBand === "minimal"
-      ? "Your workload is already lean. Leave your email and we will notify you only when provider token rates shift enough to unlock real savings."
-      : `Receive a direct link to this report in your inbox. Optional fields help ${brandConfig.ownerName} size committed-capacity discounts.`;
+      ? "Your workload is already lean. Leave your email and we will notify you only when provider rates shift enough to matter."
+      : `Receive a direct link to this report in your inbox. Optional context helps ${brandConfig.ownerName} size committed-capacity quotes.`;
 
   return (
-    <Card id="save-report">
-      <CardHeader>
-        <div className="flex items-center gap-2 text-[#0f766e]">
-          <Mail className="h-4 w-4" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider">
-            {savingsBand === "minimal" ? "Price-Drop Alerts" : "Save Report"}
+    <Card id="save-report" className="scroll-mt-16">
+      <CardHeader className="border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-2 text-[var(--text-muted)]">
+          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="text-xs font-medium">
+            {savingsBand === "minimal" ? "Price-drop alerts" : "Save report"}
           </span>
         </div>
         <CardTitle>{heading}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="pt-5">
         {savedResult ? (
           <Alert
-            variant="success"
+            variant={
+              savedResult.emailSent
+                ? "success"
+                : savedResult.emailErrorReason
+                  ? "warning"
+                  : "info"
+            }
             title={
               savedResult.alreadySaved
                 ? "Report already saved for this email"
-                : "Saved successfully"
+                : savedResult.emailSent
+                  ? "Report emailed successfully"
+                  : savedResult.emailErrorReason
+                    ? "Saved — email delivery failed"
+                    : "Preferences saved (email delivery not configured)"
             }
           >
             <div className="flex items-start gap-2">
-              <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
-                aria-hidden="true"
-              />
+              {savedResult.emailSent ? (
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--success-text)]"
+                  aria-hidden="true"
+                />
+              ) : null}
               <span>
                 {savedResult.alreadySaved
                   ? "We already recorded this email for this report—no duplicate email sent."
@@ -164,13 +187,12 @@ export function LeadCaptureCard({
                     ? "We sent your report summary and direct link via Resend."
                     : savedResult.emailErrorReason
                       ? "Your report and contact preferences were saved safely, though transactional email delivery could not be completed right now."
-                      : "Your report and preferences were saved (outbound email is inactive when the mail provider is unconfigured)."}
+                      : "Your report and preferences were saved locally/in storage. No email was sent because RESEND_API_KEY is not configured in this environment."}
               </span>
             </div>
           </Alert>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Spam honeypot field */}
             <input
               type="text"
               name="website"
@@ -186,7 +208,7 @@ export function LeadCaptureCard({
               <div>
                 <label
                   htmlFor="lead-email"
-                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Work or personal email *
                 </label>
@@ -203,7 +225,7 @@ export function LeadCaptureCard({
               <div>
                 <label
                   htmlFor="lead-company"
-                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Company name (optional)
                 </label>
@@ -218,7 +240,7 @@ export function LeadCaptureCard({
               <div>
                 <label
                   htmlFor="lead-role"
-                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Role (optional)
                 </label>
@@ -231,7 +253,7 @@ export function LeadCaptureCard({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                   Monthly LLM spend band (optional)
                 </label>
                 <Select
@@ -254,13 +276,13 @@ export function LeadCaptureCard({
               </div>
             </div>
 
-            <div className="space-y-2 pt-1 text-xs text-slate-700">
-              <label className="flex items-center gap-2 cursor-pointer">
+            <div className="space-y-2 pt-1 text-xs text-[var(--text-secondary)]">
+              <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={alertOptIn}
                   onChange={(e) => setAlertOptIn(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 accent-[#0d9488]"
+                  className="h-4 w-4 rounded-xs border-[var(--border-strong)] accent-[var(--accent-primary)]"
                 />
                 <span>
                   Notify me when provider pricing changes for models in this
@@ -269,16 +291,16 @@ export function LeadCaptureCard({
               </label>
 
               {savingsBand !== "minimal" ? (
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label className="flex cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
                     checked={consultationRequested}
                     onChange={(e) => setConsultationRequested(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 accent-[#0d9488]"
+                    className="h-4 w-4 rounded-xs border-[var(--border-strong)] accent-[var(--accent-primary)]"
                   />
                   <span>
                     Request a 15-minute {brandConfig.ownerName} committed-capacity
-                    walkthrough (additional 20% off)
+                    walkthrough (additional 20% scenario)
                   </span>
                 </label>
               ) : null}

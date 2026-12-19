@@ -64,8 +64,8 @@ export async function sendReportEmail(params: {
         : "1. Validate the recommended model candidates on an internal eval sample.<br/>2. Roll out prompt caching and 24h batch endpoints on eligible lines.";
 
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #0b1526; max-width: 580px; margin: 0 auto; padding: 24px;">
-      <p style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #0f766e; font-weight: 600; margin: 0 0 8px;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111318; max-width: 580px; margin: 0 auto; padding: 24px;">
+      <p style="font-size: 12px; color: #666670; font-weight: 500; margin: 0 0 8px;">
         ${brandConfig.appName} by ${brandConfig.ownerName}
       </p>
       <h1 style="font-size: 22px; margin: 0 0 12px;">${escapeHtml(params.report.reportTitle)}</h1>
@@ -77,7 +77,7 @@ export async function sendReportEmail(params: {
         ${lineSummaryHtml}
       </ul>
       <p style="margin: 0 0 16px;">
-        <a href="${resultsUrl}" style="display: inline-block; background: #0f766e; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 18px; border-radius: 8px;">
+        <a href="${resultsUrl}" style="display: inline-block; background: #111111; color: #ffffff; text-decoration: none; font-weight: 500; font-size: 14px; padding: 11px 18px; border-radius: 6px;">
           Open Full Interactive Report
         </a>
       </p>
@@ -85,7 +85,7 @@ export async function sendReportEmail(params: {
         <strong>Recommended next steps:</strong><br/>${nextStepsHtml}
       </p>
       <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 0;">
-        Shareable PII-stripped link for your team: <a href="${shareUrl}" style="color: #0f766e;">${shareUrl}</a>
+        Shareable PII-stripped link for your team: <a href="${shareUrl}" style="color: #111111;">${shareUrl}</a>
       </p>
     </div>
   `;

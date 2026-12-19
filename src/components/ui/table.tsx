@@ -6,7 +6,7 @@ export function Table({
   ...props
 }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="w-full overflow-x-auto rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)]">
       <table
         className={cn("w-full caption-bottom text-left text-sm", className)}
         {...props}
@@ -21,7 +21,10 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("border-b border-slate-200 bg-slate-50/80", className)}
+      className={cn(
+        "border-b border-[var(--border-default)] bg-[var(--bg-surface-subtle)]",
+        className,
+      )}
       {...props}
     />
   );
@@ -32,7 +35,10 @@ export function TableBody({
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tbody className={cn("divide-y divide-slate-100", className)} {...props} />
+    <tbody
+      className={cn("divide-y divide-[var(--border-subtle)]", className)}
+      {...props}
+    />
   );
 }
 
@@ -42,7 +48,10 @@ export function TableRow({
 }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn("transition-colors hover:bg-slate-50/70", className)}
+      className={cn(
+        "transition-colors hover:bg-[var(--bg-surface-subtle)]/70",
+        className,
+      )}
       {...props}
     />
   );
@@ -55,7 +64,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        "px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 whitespace-nowrap",
+        "px-4 py-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)] whitespace-nowrap",
         className,
       )}
       {...props}
@@ -69,7 +78,10 @@ export function TableCell({
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn("px-4 py-3.5 align-top text-sm text-slate-700", className)}
+      className={cn(
+        "px-4 py-3 align-top text-sm text-[var(--text-secondary)]",
+        className,
+      )}
       {...props}
     />
   );

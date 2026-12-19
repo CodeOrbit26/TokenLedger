@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import { brandConfig } from "@/config/brand";
+import { ForbiddenError, GoneError } from "@/lib/errors";
 import { ResultsDashboard } from "@/components/results/results-dashboard";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/state-blocks";
 import { fetchPublicReport } from "@/server/report-service";
 
 export const dynamic = "force-dynamic";
@@ -59,14 +64,49 @@ export default async function PublicReportPage({
   const { id } = await params;
 
   let report;
+  let accessIssue: { title: string; description: string } | null = null;
   try {
     report = await fetchPublicReport(id);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof GoneError) {
+      accessIssue = {
+        title: "Shared report link is no longer active",
+        description: error.message,
+      };
+    } else if (error instanceof ForbiddenError) {
+      accessIssue = {
+        title: "This report is marked private",
+        description: error.message,
+      };
+    } else {
+      notFound();
+    }
+  }
+
+  if (accessIssue || !report) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+        <EmptyState
+          title={accessIssue?.title ?? "Report unavailable"}
+          description={
+            accessIssue?.description ??
+            "This report cannot be accessed publicly."
+          }
+          action={
+            <Button asChild variant="accent">
+              <Link href="/analyze">
+                Run a new cost audit
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-14">
+    <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-14">
       <ResultsDashboard report={report} mode="public" />
     </div>
   );

@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatAxisUsd } from "@/lib/reports/summary-helpers";
 import { formatUsd } from "@/lib/utils";
 
 export interface LeverChartDatum {
@@ -25,6 +26,20 @@ export interface SpendComparisonDatum {
   fill: string;
 }
 
+function formatStageAxisLabel(stage: string): string {
+  const lower = stage.toLowerCase();
+  if (lower.includes("current") || lower.includes("baseline")) {
+    return "Baseline";
+  }
+  if (lower.includes("optimized")) {
+    return "Optimized";
+  }
+  if (lower.includes("meterline") || lower.includes("committed")) {
+    return "Committed";
+  }
+  return stage;
+}
+
 export function LeverContributionChartImpl({
   data,
 }: {
@@ -34,13 +49,13 @@ export function LeverContributionChartImpl({
 
   if (totalSavings <= 0.01) {
     return (
-      <div className="flex h-[260px] w-full flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50/60 p-6 text-center">
-        <p className="text-sm font-semibold text-[#0b1526]">
+      <div className="flex h-[260px] w-full flex-col items-center justify-center rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] p-6 text-center">
+        <p className="text-sm font-semibold text-[var(--text-primary)]">
           No additional incremental savings detected
         </p>
-        <p className="mt-1 max-w-sm text-xs text-slate-600">
-          Your current models already sit at the efficiency frontier for your
-          task type and quality constraints.
+        <p className="mt-1 max-w-sm text-xs text-[var(--text-muted)]">
+          Your selected models already sit near the efficiency boundary under
+          these quality and context constraints.
         </p>
       </div>
     );
@@ -60,44 +75,46 @@ export function LeverContributionChartImpl({
             margin={{ top: 8, right: 20, left: 12, bottom: 8 }}
           >
             <CartesianGrid
-              strokeDasharray="3 3"
+              strokeDasharray="2 3"
               horizontal={false}
-              stroke="#e2e8f0"
+              stroke="var(--border-default)"
             />
             <XAxis
               type="number"
-              tick={{ fontSize: 12, fill: "#475569" }}
-              tickFormatter={(val: number) => `$${Math.round(val)}`}
-              axisLine={{ stroke: "#e2e8f0" }}
+              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+              tickFormatter={(val: number) => formatAxisUsd(val)}
+              axisLine={{ stroke: "var(--border-strong)" }}
               tickLine={false}
             />
             <YAxis
               type="category"
               dataKey="name"
-              width={132}
-              tick={{ fontSize: 12, fill: "#0b1526", fontWeight: 500 }}
+              width={126}
+              tick={{ fontSize: 11, fill: "var(--text-primary)", fontWeight: 500 }}
               axisLine={false}
               tickLine={false}
             />
             <Tooltip
-              cursor={{ fill: "#f8fafc" }}
+              cursor={{ fill: "var(--bg-surface-subtle)" }}
               formatter={(value) => [
                 `${formatUsd(Number(value ?? 0), 2)}/mo`,
                 "Incremental Savings",
               ]}
               contentStyle={{
-                backgroundColor: "#ffffff",
-                border: "1px solid #e2e8f0",
-                borderRadius: "8px",
+                backgroundColor: "var(--bg-surface)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "4px",
                 fontSize: "12px",
-                color: "#0b1526",
+                color: "var(--text-primary)",
               }}
             />
             <Bar
               dataKey="savingsUsd"
-              radius={[0, 6, 6, 0]}
-              barSize={24}
-              isAnimationActive={false}
+              radius={[0, 3, 3, 0]}
+              barSize={22}
+              isAnimationActive={true}
+              animationDuration={520}
+              animationEasing="ease-out"
             >
               {data.map((entry) => (
                 <Cell key={entry.name} fill={entry.fill} />
@@ -107,7 +124,7 @@ export function LeverContributionChartImpl({
         </ResponsiveContainer>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
         {data.map((entry) => (
           <div key={entry.name} className="inline-flex items-center gap-1.5">
             <span
@@ -116,7 +133,7 @@ export function LeverContributionChartImpl({
               aria-hidden="true"
             />
             <span>{entry.name}:</span>
-            <span className="font-mono font-semibold text-[#0b1526] tabular-nums">
+            <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
               {formatUsd(entry.savingsUsd, 2)}
             </span>
           </div>
@@ -144,41 +161,45 @@ export function SpendComparisonChartImpl({
             margin={{ top: 12, right: 16, left: 4, bottom: 8 }}
           >
             <CartesianGrid
-              strokeDasharray="3 3"
+              strokeDasharray="2 3"
               vertical={false}
-              stroke="#e2e8f0"
+              stroke="var(--border-default)"
             />
             <XAxis
               dataKey="stage"
-              tick={{ fontSize: 12, fill: "#0b1526", fontWeight: 500 }}
-              axisLine={{ stroke: "#e2e8f0" }}
+              interval={0}
+              tickFormatter={formatStageAxisLabel}
+              tick={{ fontSize: 11, fill: "var(--text-primary)", fontWeight: 500 }}
+              axisLine={{ stroke: "var(--border-strong)" }}
               tickLine={false}
             />
             <YAxis
-              tick={{ fontSize: 12, fill: "#475569" }}
-              tickFormatter={(val: number) => `$${Math.round(val)}`}
+              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+              tickFormatter={(val: number) => formatAxisUsd(val)}
               axisLine={false}
               tickLine={false}
             />
             <Tooltip
-              cursor={{ fill: "#f8fafc" }}
+              cursor={{ fill: "var(--bg-surface-subtle)" }}
               formatter={(value) => [
                 `${formatUsd(Number(value ?? 0), 2)}/mo`,
                 "Monthly Spend",
               ]}
               contentStyle={{
-                backgroundColor: "#ffffff",
-                border: "1px solid #e2e8f0",
-                borderRadius: "8px",
+                backgroundColor: "var(--bg-surface)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "4px",
                 fontSize: "12px",
-                color: "#0b1526",
+                color: "var(--text-primary)",
               }}
             />
             <Bar
               dataKey="monthlyUsd"
-              radius={[6, 6, 0, 0]}
+              radius={[3, 3, 0, 0]}
               barSize={44}
-              isAnimationActive={false}
+              isAnimationActive={true}
+              animationDuration={520}
+              animationEasing="ease-out"
             >
               {data.map((entry) => (
                 <Cell key={entry.stage} fill={entry.fill} />
@@ -188,7 +209,7 @@ export function SpendComparisonChartImpl({
         </ResponsiveContainer>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
         {data.map((entry) => (
           <div key={entry.stage} className="inline-flex items-center gap-1.5">
             <span
@@ -197,7 +218,7 @@ export function SpendComparisonChartImpl({
               aria-hidden="true"
             />
             <span>{entry.stage}:</span>
-            <span className="font-mono font-semibold text-[#0b1526] tabular-nums">
+            <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
               {formatUsd(entry.monthlyUsd, 2)}/mo
             </span>
           </div>

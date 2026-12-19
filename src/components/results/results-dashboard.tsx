@@ -6,32 +6,46 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Calendar,
+  Download,
   Edit3,
   Layers,
+  Printer,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import { brandConfig } from "@/config/brand";
+import { formatCurrencyAmount } from "@/lib/engine/fx";
+import { formatCostPerRequest } from "@/lib/reports/summary-helpers";
 import type { PublicReportProjection } from "@/lib/reports/sanitize";
 import type { OptimizationReport } from "@/lib/schemas/report";
 import { createDefaultFieldProvenance } from "@/lib/schemas/workload";
-import { formatUsd } from "@/lib/utils";
+import { formatCompactNumber } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Reveal, SpotlightSurface } from "@/components/ui/motion";
 import {
   LeverContributionChart,
   SpendComparisonChart,
   type LeverChartDatum,
   type SpendComparisonDatum,
 } from "@/components/ui/charts";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MetricDisplay } from "@/components/ui/metric-display";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { AssumptionsConfidencePanel } from "@/components/results/assumptions-confidence-panel";
 import { LeadCaptureCard } from "@/components/results/lead-capture-card";
@@ -52,6 +66,7 @@ export function ResultsDashboard({
   const router = useRouter();
   const { pushToast } = useToast();
   const [recalculating, setRecalculating] = React.useState(false);
+  const currency = report.currency ?? "USD";
 
   const formattedDate = React.useMemo(() => {
     try {
@@ -64,6 +79,41 @@ export function ResultsDashboard({
       return report.pricingSnapshotDate;
     }
   }, [report.calculatedAt, report.pricingSnapshotDate]);
+
+  const tokenTelemetry = React.useMemo(() => {
+    const lines = report.inputLines ?? [];
+    if (lines.length === 0) {
+      return null;
+    }
+
+    let totalRequests = 0;
+    let totalInputTokens = 0;
+    let totalOutputTokens = 0;
+    let totalCacheableInputTokens = 0;
+
+    for (const line of lines) {
+      const req = line.monthlyRequests;
+      const inTok = req * line.avgInputTokens;
+      const outTok = req * line.avgOutputTokens;
+      totalRequests += req;
+      totalInputTokens += inTok;
+      totalOutputTokens += outTok;
+      totalCacheableInputTokens += inTok * line.repeatedPrefixShare;
+    }
+
+    const cacheableSharePct =
+      totalInputTokens > 0
+        ? Math.round((totalCacheableInputTokens / totalInputTokens) * 100)
+        : 0;
+
+    return {
+      totalRequests,
+      totalInputTokens,
+      totalOutputTokens,
+      totalTokens: totalInputTokens + totalOutputTokens,
+      cacheableSharePct,
+    };
+  }, [report.inputLines]);
 
   function handleEditWorkload() {
     if (report.inputLines && report.inputLines.length > 0) {
@@ -79,6 +129,13 @@ export function ResultsDashboard({
         qualityRequirement: line.qualityRequirement,
         repeatedPrefixShare: line.repeatedPrefixShare,
         batchEligibleShare: line.batchEligibleShare,
+        region: line.region ?? "global",
+        offPeakShare: line.offPeakShare ?? 0,
+        latencySlaMs: line.latencySlaMs ?? null,
+        tokenReductionShare: line.tokenReductionShare ?? 0,
+        outputReductionShare: line.outputReductionShare ?? 0,
+        requireToolCalling: line.requireToolCalling ?? false,
+        requireStructuredOutput: line.requireStructuredOutput ?? false,
         fieldProvenance:
           line.fieldProvenance ?? createDefaultFieldProvenance("explicit"),
       }));
@@ -89,6 +146,8 @@ export function ResultsDashboard({
           JSON.stringify({
             activeStep: "details",
             intakeMode: "manual",
+            currency,
+            rankingObjective: report.rankingObjective ?? "best_cost_quality",
             plainDescription: "",
             lines: mappedLines,
             activeProviderLineIndex: 0,
@@ -97,7 +156,7 @@ export function ResultsDashboard({
           }),
         );
       } catch {
-        // Ignore storage failure and navigate cleanly.
+        // Ignore storage errors cleanly.
       }
     }
     router.push("/analyze");
@@ -117,7 +176,8 @@ export function ResultsDashboard({
       });
 
       const payload = (await response.json()) as {
-        report?: { publicId: string };
+        report?: { publicId: string; pricingVersion?: string };
+        shareEditToken?: string;
         error?: { message?: string };
       };
 
@@ -131,9 +191,20 @@ export function ResultsDashboard({
         return;
       }
 
+      if (payload.shareEditToken) {
+        try {
+          window.sessionStorage.setItem(
+            `tokenledger_share_token_${payload.report.publicId}`,
+            payload.shareEditToken,
+          );
+        } catch {
+          // Ignore storage restrictions cleanly.
+        }
+      }
+
       pushToast({
         title: "Report recalculated",
-        description: `Applied latest catalog rates (${report.pricingVersion}).`,
+        description: `Applied latest catalog rates (${payload.report.pricingVersion ?? report.pricingVersion}).`,
         variant: "success",
       });
       router.push(`/results/${payload.report.publicId}`);
@@ -148,27 +219,26 @@ export function ResultsDashboard({
     }
   }
 
-  // Core incremental levers strictly separate from Meterline committed capacity
   const leverChartData: LeverChartDatum[] = [
     {
-      name: "Model downgrade",
+      name: "Model sizing",
       savingsUsd: report.leverBreakdown.modelDowngradeUsd,
-      fill: "#0b1526",
+      fill: "var(--chart-1)",
     },
     {
       name: "Prompt caching",
       savingsUsd: report.leverBreakdown.promptCachingUsd,
-      fill: "#0d9488",
+      fill: "var(--chart-2)",
     },
     {
       name: "Batch API (24h)",
       savingsUsd: report.leverBreakdown.batchPricingUsd,
-      fill: "#0f766e",
+      fill: "var(--chart-3)",
     },
     {
       name: "Model routing",
       savingsUsd: report.leverBreakdown.routingUsd,
-      fill: "#059669",
+      fill: "var(--chart-4)",
     },
   ];
 
@@ -176,53 +246,57 @@ export function ResultsDashboard({
     {
       stage: "Current Spend",
       monthlyUsd: report.currentMonthlyUsd,
-      fill: "#0b1526",
+      fill: "var(--chart-1)",
     },
     {
       stage: "Core Optimized",
       monthlyUsd: report.optimizedMonthlyUsd,
-      fill: "#0d9488",
+      fill: "var(--chart-2)",
     },
     {
       stage: "Meterline (-20%)",
       monthlyUsd: report.meterlineMonthlyUsd,
-      fill: "#059669",
+      fill: "var(--chart-4)",
     },
   ];
 
   return (
     <div className="space-y-8">
-      {/* Main Header */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-center lg:justify-between">
+      {/* Main Report Header */}
+      <div className="flex flex-col gap-4 border-b border-[var(--border-default)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={mode === "public" ? "neutral" : "accent"}>
-              {mode === "public"
-                ? "Public Shareable Report (PII stripped)"
-                : "Cost Optimization Report"}
-            </Badge>
-            <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+            {mode === "public" ? (
+              <Badge variant="neutral">Public Shareable Report (PII stripped)</Badge>
+            ) : null}
+            <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)]">
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               {formattedDate}
             </span>
-            <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)]">
               <Layers className="h-3.5 w-3.5" aria-hidden="true" />
               {report.lines.length}{" "}
               {report.lines.length === 1 ? "workload" : "workloads"}
             </span>
           </div>
 
-          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-[#0b1526] sm:text-3xl">
+          <h1 className="mt-2.5 font-sans text-2xl font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:text-[1.75rem]">
             {report.reportTitle}
           </h1>
-          <p className="mt-1 font-mono text-xs text-slate-500">
-            Report ID: {report.publicId} · Pricing {report.pricingVersion}
+          <p className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
+            Report ID: {report.publicId} · Pricing {report.pricingVersion} ·{" "}
+            {currency} display · Modeled estimate (non-production billing telemetry)
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" onClick={handleEditWorkload}>
-            <Edit3 className="h-4 w-4" aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleEditWorkload}
+          >
+            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
             Edit workload
           </Button>
 
@@ -230,16 +304,42 @@ export function ResultsDashboard({
             <Button
               type="button"
               variant="outline"
+              size="sm"
               disabled={recalculating}
               onClick={handleRecalculate}
             >
               <RefreshCw
-                className={`h-4 w-4 ${recalculating ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 ${recalculating ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
               {recalculating ? "Recalculating..." : "Recalculate"}
             </Button>
           ) : null}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm">
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a href={`/api/reports/${report.publicId}/export?format=csv`}>
+                  Download CSV ledger
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={`/api/reports/${report.publicId}/export?format=json`}>
+                  Download JSON audit
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => window.print()}>
+                <Printer className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                Print / Save PDF
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <ShareReportDialog
             publicId={report.publicId}
@@ -248,103 +348,179 @@ export function ResultsDashboard({
           />
 
           {mode === "private" ? (
-            <Button asChild variant="secondary">
+            <Button asChild variant="secondary" size="sm">
               <Link href={`/report/${report.publicId}`}>View public URL</Link>
             </Button>
           ) : (
-            <Button asChild variant="accent">
+            <Button asChild variant="accent" size="sm">
               <Link href="/analyze">
-                Run your own audit
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Analyze workload
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Main Financial Summary — 5 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="p-4 sm:p-5">
-            <CardDescription className="text-xs">
-              Current Monthly Spend
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0b1526]">
-              {formatUsd(report.currentMonthlyUsd, 2)}
-            </CardTitle>
-            <p className="text-[11px] text-slate-500">Unoptimized baseline</p>
-          </CardHeader>
-        </Card>
+      {report.fxDisclaimer ? (
+        <Alert variant="info" title={`Currency Conversion Notice (${currency})`}>
+          {report.fxDisclaimer}
+        </Alert>
+      ) : null}
 
-        <Card className="border-teal-200 bg-teal-50/40">
-          <CardHeader className="p-4 sm:p-5">
-            <CardDescription className="text-xs text-teal-900">
-              Optimized Monthly Spend
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-teal-950">
-              {formatUsd(report.optimizedMonthlyUsd, 2)}
-            </CardTitle>
-            <p className="text-[11px] text-teal-800">Core levers applied</p>
-          </CardHeader>
-        </Card>
+      {/* 5 Headline Financial KPI Displays — clean hairline strip */}
+      <Reveal>
+        <div className="grid divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+          <MetricDisplay
+            label="Current Monthly Spend"
+            value={formatCurrencyAmount(report.currentMonthlyUsd, currency, 2)}
+            animatedNumber={{
+              value: report.currentMonthlyUsd,
+              format: (n) => formatCurrencyAmount(n, currency, 2),
+            }}
+            caption="Est. unoptimized baseline"
+            tone="default"
+          />
+          <MetricDisplay
+            label="Optimized Monthly Spend"
+            value={formatCurrencyAmount(report.optimizedMonthlyUsd, currency, 2)}
+            animatedNumber={{
+              value: report.optimizedMonthlyUsd,
+              format: (n) => formatCurrencyAmount(n, currency, 2),
+            }}
+            caption="Core levers applied"
+            tone="accent"
+          />
+          <MetricDisplay
+            label="Monthly Savings"
+            value={formatCurrencyAmount(report.monthlySavingsUsd, currency, 2)}
+            animatedNumber={{
+              value: report.monthlySavingsUsd,
+              format: (n) => formatCurrencyAmount(n, currency, 2),
+            }}
+            caption="Est. net monthly reduction"
+            tone="positive"
+          />
+          <MetricDisplay
+            label="Annual Savings"
+            value={formatCurrencyAmount(report.annualSavingsUsd, currency, 0)}
+            animatedNumber={{
+              value: report.annualSavingsUsd,
+              format: (n) => formatCurrencyAmount(n, currency, 0),
+            }}
+            caption="12-month projection"
+            tone="dark"
+          />
+          <MetricDisplay
+            label="Savings Percentage"
+            value={`${report.savingsPercentage}%`}
+            animatedNumber={{
+              value: report.savingsPercentage,
+              format: (n) => `${n.toFixed(1).replace(/\.0$/, "")}%`,
+            }}
+            caption="Share of baseline spend"
+            tone="accent"
+          />
+        </div>
+      </Reveal>
 
-        <Card>
-          <CardHeader className="p-4 sm:p-5">
-            <CardDescription className="text-xs">
-              Monthly Savings
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
-              {formatUsd(report.monthlySavingsUsd, 2)}
-            </CardTitle>
-            <p className="text-[11px] text-slate-500">Net monthly reduction</p>
-          </CardHeader>
-        </Card>
+      {/* Unit Economics, Token Consumption & Lever Impact Matrix */}
+      <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
+        <div className="border-b border-[var(--border-subtle)] px-5 py-2.5">
+          <p className="text-[12px] font-medium text-[var(--text-muted)]">
+            Unit economics &amp; token volume
+          </p>
+        </div>
+        <div className="grid divide-y divide-[var(--border-subtle)] sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0">
+          <div className="p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+              Est. Cost Per Request
+            </p>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+              {tokenTelemetry
+                ? `${formatCostPerRequest(report.currentMonthlyUsd, tokenTelemetry.totalRequests)} → ${formatCostPerRequest(report.optimizedMonthlyUsd, tokenTelemetry.totalRequests)}`
+                : "Provided per workload"}
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              {tokenTelemetry
+                ? `${formatCompactNumber(tokenTelemetry.totalRequests)} monthly calls`
+                : "Request totals aggregated"}
+            </p>
+          </div>
 
-        <Card className="border-[#0b1526] bg-[#0b1526] text-white">
-          <CardHeader className="p-4 sm:p-5">
-            <CardDescription className="text-xs text-slate-300">
-              Annual Savings
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-white">
-              {formatUsd(report.annualSavingsUsd)}
-            </CardTitle>
-            <p className="text-[11px] text-slate-300">12-month projection</p>
-          </CardHeader>
-        </Card>
+          <div className="p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+              Monthly Token Volume
+            </p>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+              {tokenTelemetry
+                ? formatCompactNumber(tokenTelemetry.totalTokens)
+                : "Catalog modeled"}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+              {tokenTelemetry
+                ? `${formatCompactNumber(tokenTelemetry.totalInputTokens)} in · ${formatCompactNumber(tokenTelemetry.totalOutputTokens)} out`
+                : "Input + output tokens"}
+            </p>
+          </div>
 
-        <Card>
-          <CardHeader className="p-4 sm:p-5">
-            <CardDescription className="text-xs">
-              Savings Percentage
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0f766e]">
-              {report.savingsPercentage}%
-            </CardTitle>
-            <p className="text-[11px] text-slate-500">Share of current spend</p>
-          </CardHeader>
-        </Card>
+          <div className="p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+              Caching &amp; Batch Impact
+            </p>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--accent-primary)]">
+              {formatCurrencyAmount(report.leverBreakdown.promptCachingUsd, currency, 2)} cache ·{" "}
+              {formatCurrencyAmount(report.leverBreakdown.batchPricingUsd, currency, 2)} batch
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              {tokenTelemetry
+                ? `${tokenTelemetry.cacheableSharePct}% weighted input prefix share`
+                : "Evaluated on target model balance"}
+            </p>
+          </div>
+
+          <div className="p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+              Routing &amp; Committed Tier
+            </p>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+              {formatCurrencyAmount(report.leverBreakdown.routingUsd, currency, 2)} route ·{" "}
+              {formatCurrencyAmount(report.leverBreakdown.meterlineCommittedUsd, currency, 2)} ML
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              30% modeled split · 20% Meterline scenario
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Savings Threshold Guidance */}
       {report.savingsBand === "high" ? (
         <Alert
           variant="success"
-          title={`High-savings workload: capture ${formatUsd(report.meterlineAnnualSavingsUsd)}/yr total with ${brandConfig.ownerName}`}
+          title={`High-savings workload: est. ${formatCurrencyAmount(report.meterlineAnnualSavingsUsd, currency, 0)}/yr combined with ${brandConfig.ownerName}`}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-emerald-950">
-              Your workload clears $1,000/month in core optimizations. Layering{" "}
-              <strong>{brandConfig.ownerName}</strong> committed API capacity
-              (assumed flat 20% off optimized list rates) lowers monthly spend
-              further to{" "}
-              <span className="font-mono font-semibold">
-                {formatUsd(report.meterlineMonthlyUsd, 2)}/mo
+            <p className="text-sm text-[var(--text-secondary)]">
+              Core optimization clears $1,000/month equivalent. Layering{" "}
+              <strong className="text-[var(--text-primary)]">
+                {brandConfig.ownerName}
+              </strong>{" "}
+              committed API capacity (assumed flat 20% discount off optimized
+              rates) brings modeled monthly spend to{" "}
+              <span className="font-mono font-semibold text-[var(--positive)]">
+                {formatCurrencyAmount(report.meterlineMonthlyUsd, currency, 2)}/mo
               </span>
-              , unlocking an additional{" "}
-              <span className="font-mono font-semibold">
-                {formatUsd(report.meterlineAdditionalMonthlySavingsUsd, 2)}/mo
-              </span>
-              .
+              , an incremental{" "}
+              <span className="font-mono font-semibold text-[var(--positive)]">
+                {formatCurrencyAmount(
+                  report.meterlineAdditionalMonthlySavingsUsd,
+                  currency,
+                  2,
+                )}
+                /mo
+              </span>{" "}
+              assumption.
             </p>
             {mode === "private" ? (
               <Button asChild variant="accent" size="sm" className="shrink-0">
@@ -363,10 +539,10 @@ export function ResultsDashboard({
           variant="info"
           title="Already cost-efficient setup — no inflated savings invented"
         >
-          Total optimization opportunity is under $50/month (
-          {formatUsd(report.monthlySavingsUsd, 2)}/mo). Rather than overstating
-          minor gains, we recommend keeping your current stack and subscribing
-          below for price-drop alerts when model rates change.
+          Modeled core savings remain under $50/month equivalent (
+          {formatCurrencyAmount(report.monthlySavingsUsd, currency, 2)}/mo).
+          Rather than overstating marginal gains, keep your active configuration
+          and optionally enable price-drop alerts below.
         </Alert>
       ) : null}
 
@@ -375,62 +551,192 @@ export function ResultsDashboard({
           variant="info"
           title="Proportionate rollout path: self-serve levers first, committed capacity optional"
         >
-          Implementing the model, caching, and batch changes below saves{" "}
-          <span className="font-mono font-semibold text-[#0b1526]">
-            {formatUsd(report.monthlySavingsUsd, 2)}/mo
-          </span>{" "}
-          immediately. If volume grows, {brandConfig.ownerName} committed
-          capacity (assumed 20% discount) would save an extra{" "}
-          <span className="font-mono font-semibold text-[#0b1526]">
-            {formatUsd(report.meterlineAdditionalMonthlySavingsUsd, 2)}/mo
+          Applying model sizing, prompt caching, and batch changes reduces
+          estimated spend by{" "}
+          <span className="font-mono font-semibold text-[var(--text-primary)]">
+            {formatCurrencyAmount(report.monthlySavingsUsd, currency, 2)}/mo
+          </span>
+          . At higher volume, {brandConfig.ownerName} committed capacity
+          (assumed 20% commercial discount) projects an extra{" "}
+          <span className="font-mono font-semibold text-[var(--text-primary)]">
+            {formatCurrencyAmount(
+              report.meterlineAdditionalMonthlySavingsUsd,
+              currency,
+              2,
+            )}
+            /mo
           </span>
           .
         </Alert>
       ) : null}
 
-      {/* Charts: Core Incremental Levers vs Differentiated Committed-Capacity Scenario */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Incremental Savings by Optimization Lever</CardTitle>
-              <Badge variant="neutral">Core levers</Badge>
+      {/* Interactive Visualizations with Chart & Strategy Views */}
+      <Tabs defaultValue="both" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              Savings Attribution &amp; Spend Scenarios
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Sequential non-double-counting allocation plus isolated single-lever counterfactuals.
+            </p>
+          </div>
+          <TabsList aria-label="Chart layout filter">
+            <TabsTrigger value="both">Split View</TabsTrigger>
+            <TabsTrigger value="levers">Incremental Levers</TabsTrigger>
+            <TabsTrigger value="trajectory">Spend Trajectory</TabsTrigger>
+            {report.reportStrategyBreakdown?.length ? (
+              <TabsTrigger value="strategies">7 Strategies</TabsTrigger>
+            ) : null}
+          </TabsList>
+        </div>
+
+        <TabsContent value="both" className="mt-0 grid gap-6 lg:grid-cols-2">
+          <SpotlightSurface className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Incremental Savings by Lever
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Downgrade → Caching → Batch → Routing
+                </p>
+              </div>
+              <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                Core levers
+              </span>
             </div>
-            <CardDescription>
-              Actual non-overlapping dollar savings across Downgrade → Caching →
-              Batch → Routing.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            <div className="pt-4">
+              <LeverContributionChart data={leverChartData} />
+            </div>
+          </SpotlightSurface>
+
+          <SpotlightSurface className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Monthly Spend &amp; Committed Tier
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Verified self-serve vs. assumed 20% Meterline tier
+                </p>
+              </div>
+              <span className="font-mono text-[11px] text-[var(--accent-text)]">
+                Includes Meterline (-20%)
+              </span>
+            </div>
+            <div className="pt-4">
+              <SpendComparisonChart data={spendChartData} />
+            </div>
+          </SpotlightSurface>
+        </TabsContent>
+
+        <TabsContent value="levers" className="mt-0">
+          <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Incremental Savings Breakdown (USD/month)
+              </h3>
+              <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                Core levers
+              </span>
+            </div>
             <LeverContributionChart data={leverChartData} />
-          </CardContent>
-        </Card>
+          </div>
+        </TabsContent>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Spend &amp; Committed-Capacity Scenario</CardTitle>
-              <Badge variant="accent">Includes Meterline (-20%)</Badge>
+        <TabsContent value="trajectory" className="mt-0">
+          <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Monthly Spend Comparison Across Optimization Tiers
+              </h3>
+              <span className="font-mono text-[11px] text-[var(--accent-text)]">
+                Self-serve + Committed
+              </span>
             </div>
-            <CardDescription>
-              Separates verified self-serve spend ({formatUsd(report.optimizedMonthlyUsd, 2)}/mo)
-              from the assumed 20% {brandConfig.ownerName} committed tier (
-              {formatUsd(report.meterlineMonthlyUsd, 2)}/mo).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
             <SpendComparisonChart data={spendChartData} />
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </TabsContent>
 
-      {/* Workload Breakdown Table & Expandable Top-3 Model Comparison */}
-      <WorkloadBreakdownSection lines={report.lines} />
+        {report.reportStrategyBreakdown?.length ? (
+          <TabsContent value="strategies" className="mt-0">
+            <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    All 7 Optimization Strategies — Independent vs. Combined
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Shows standalone counterfactual impact vs. non-double-counted sequential contribution.
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                  Audit Matrix
+                </span>
+              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Strategy</TableHead>
+                    <TableHead>Standalone Delta</TableHead>
+                    <TableHead>Sequential Applied</TableHead>
+                    <TableHead>Confidence</TableHead>
+                    <TableHead>Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {report.reportStrategyBreakdown.map((item) => (
+                    <TableRow key={item.strategyId}>
+                      <TableCell className="font-semibold text-[var(--text-primary)]">
+                        {item.title}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums">
+                        {formatCurrencyAmount(
+                          item.independentSavingsUsd,
+                          currency,
+                          2,
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-semibold tabular-nums text-[var(--success-text)]">
+                        {formatCurrencyAmount(item.combinedSavingsUsd, currency, 2)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            item.confidence === "high"
+                              ? "emerald"
+                              : item.confidence === "medium"
+                                ? "accent"
+                                : "neutral"
+                          }
+                        >
+                          {item.confidence}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-[var(--text-muted)]">
+                        {item.assumptionNote}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        ) : null}
+      </Tabs>
 
-      {/* Expandable Assumptions, Confidence & Stage Waterfall */}
+      {/* Workload Breakdown & Filterable Model Comparison Matrix */}
+      <WorkloadBreakdownSection
+        lines={report.lines}
+        inputLines={report.inputLines}
+        currency={currency}
+      />
+
+      {/* Expandable Assumptions, Provenance & Stage Waterfall */}
       <AssumptionsConfidencePanel report={report} />
 
-      {/* Lead Capture (Private view only — omitted from public /report/[id]) */}
+      {/* Lead Capture (Private view only — never rendered on public /report/[id]) */}
       {mode === "private" ? (
         <LeadCaptureCard
           reportPublicId={report.publicId}

@@ -1,8 +1,11 @@
-import { ValidationError } from "@/lib/errors";
 import {
+  assertPublicShareAccessible,
   createAndPersistReport,
   getReportByPublicId,
+  getReportWithShareMetaByPublicId,
+  type PersistReportOptions,
 } from "@/lib/db/report-repository";
+import { ValidationError } from "@/lib/errors";
 import { validateCatalogModelSlugs } from "@/lib/reports/sample-workloads";
 import { toPublicReportProjection } from "@/lib/reports/sanitize";
 import type { OptimizationReport } from "@/lib/schemas/report";
@@ -14,6 +17,7 @@ import {
 export async function submitWorkloadAndCreateReport(
   rawInput: unknown,
   ipHash: string,
+  options?: PersistReportOptions,
 ): Promise<OptimizationReport> {
   const parsed = WorkloadSubmissionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -31,12 +35,13 @@ export async function submitWorkloadAndCreateReport(
     });
   }
 
-  return createAndPersistReport(submission, ipHash);
+  return createAndPersistReport(submission, ipHash, options);
 }
 
 export async function recalculateReportFromExisting(
   reportPublicId: string,
   ipHash: string,
+  options?: PersistReportOptions,
 ): Promise<OptimizationReport> {
   const existing = await getReportByPublicId(reportPublicId);
   if (!existing.inputLines || existing.inputLines.length === 0) {
@@ -48,9 +53,12 @@ export async function recalculateReportFromExisting(
   return submitWorkloadAndCreateReport(
     {
       intakeMode: existing.intakeMode,
+      currency: existing.currency,
+      rankingObjective: existing.rankingObjective ?? "best_cost_quality",
       lines: existing.inputLines,
     },
     ipHash,
+    options,
   );
 }
 
@@ -61,6 +69,7 @@ export async function fetchResultsReport(
 }
 
 export async function fetchPublicReport(publicId: string) {
-  const report = await getReportByPublicId(publicId);
+  const { report, shareMeta } = await getReportWithShareMetaByPublicId(publicId);
+  assertPublicShareAccessible(shareMeta);
   return toPublicReportProjection(report);
 }

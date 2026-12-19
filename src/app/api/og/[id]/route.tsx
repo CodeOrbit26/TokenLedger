@@ -48,10 +48,10 @@ export async function GET(
           flexDirection: "column",
           justifyContent: "space-between",
           backgroundColor: "#ffffff",
-          padding: "52px 64px",
-          color: "#0b1526",
+          padding: "56px 64px",
+          color: "#111111",
           fontFamily: "system-ui, sans-serif",
-          border: "1px solid #e2e8f0",
+          border: "1px solid #e6e6e9",
         }}
       >
         {/* Top Branding Bar */}
@@ -67,24 +67,25 @@ export async function GET(
               style={{
                 width: "40px",
                 height: "40px",
-                borderRadius: "10px",
-                backgroundColor: "#0b1526",
+                borderRadius: "6px",
+                backgroundColor: "#111111",
+                border: "1px solid #111111",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#2dd4bf",
+                color: "#34d399",
                 fontWeight: 700,
-                fontSize: "18px",
+                fontSize: "17px",
               }}
             >
               TL
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: "22px", fontWeight: 700 }}>
+              <span style={{ fontSize: "22px", fontWeight: 700, color: "#111111" }}>
                 {brandConfig.appName}
               </span>
-              <span style={{ fontSize: "14px", color: "#64748b" }}>
-                {brandConfig.productTitle} · {brandConfig.ownerName}
+              <span style={{ fontSize: "14px", color: "#666670" }}>
+                {brandConfig.productTitle}
               </span>
             </div>
           </div>
@@ -95,11 +96,11 @@ export async function GET(
                 display: "flex",
                 fontSize: "15px",
                 fontWeight: 600,
-                color: "#0f766e",
-                backgroundColor: "#f0fdfa",
-                border: "1px solid #99f6e4",
+                color: "#3f3f46",
+                backgroundColor: "#f7f7f8",
+                border: "1px solid #e6e6e9",
                 padding: "8px 16px",
-                borderRadius: "9999px",
+                borderRadius: "6px",
               }}
             >
               {lineCountLabel}
@@ -111,9 +112,9 @@ export async function GET(
                   fontSize: "15px",
                   fontWeight: 700,
                   color: "#ffffff",
-                  backgroundColor: "#059669",
+                  backgroundColor: "#047857",
                   padding: "8px 16px",
-                  borderRadius: "9999px",
+                  borderRadius: "6px",
                 }}
               >
                 -{savingsPct}% spend
@@ -126,27 +127,26 @@ export async function GET(
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <span
             style={{
-              fontSize: "16px",
-              fontWeight: 600,
-              color: "#0d9488",
-              textTransform: "uppercase",
-              letterSpacing: "0.08em",
+              fontSize: "15px",
+              fontWeight: 500,
+              color: "#666670",
             }}
           >
-            Verified Optimization Potential
+            Modeled cost summary
           </span>
           <span
             style={{
               fontSize: "72px",
               fontWeight: 700,
+              fontFamily: "system-ui, sans-serif",
               letterSpacing: "-0.03em",
               lineHeight: 1.05,
-              color: "#0b1526",
+              color: "#111111",
             }}
           >
             Save {annualSavings}
           </span>
-          <span style={{ fontSize: "25px", color: "#475569" }}>
+          <span style={{ fontSize: "24px", color: "#666670" }}>
             {monthlySavings} reduction via model sizing, prompt caching, batch
             pricing &amp; routing
           </span>
@@ -158,9 +158,9 @@ export async function GET(
             display: "flex",
             flexDirection: "column",
             gap: "14px",
-            backgroundColor: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "14px",
+            backgroundColor: "#fafafa",
+            border: "1px solid #e6e6e9",
+            borderRadius: "10px",
             padding: "22px 28px",
           }}
         >
@@ -170,7 +170,7 @@ export async function GET(
                 width: "190px",
                 fontSize: "16px",
                 fontWeight: 600,
-                color: "#475569",
+                color: "#666670",
               }}
             >
               Current Spend
@@ -179,8 +179,8 @@ export async function GET(
               style={{
                 flex: 1,
                 height: "24px",
-                backgroundColor: "#e2e8f0",
-                borderRadius: "6px",
+                backgroundColor: "#ececef",
+                borderRadius: "4px",
                 display: "flex",
               }}
             >
@@ -189,8 +189,8 @@ export async function GET(
                   display: "flex",
                   width: "100%",
                   height: "24px",
-                  backgroundColor: "#0b1526",
-                  borderRadius: "6px",
+                  backgroundColor: "#111111",
+                  borderRadius: "4px",
                 }}
               />
             </div>
@@ -200,7 +200,7 @@ export async function GET(
                 textAlign: "right",
                 fontSize: "20px",
                 fontWeight: 700,
-                color: "#0b1526",
+                color: "#111111",
               }}
             >
               {formatMoney(currentMonthlyUsd)}/mo
@@ -213,7 +213,7 @@ export async function GET(
                 width: "190px",
                 fontSize: "16px",
                 fontWeight: 600,
-                color: "#0f766e",
+                color: "#047857",
               }}
             >
               Optimized Spend
@@ -222,8 +222,8 @@ export async function GET(
               style={{
                 flex: 1,
                 height: "24px",
-                backgroundColor: "#e2e8f0",
-                borderRadius: "6px",
+                backgroundColor: "#ececef",
+                borderRadius: "4px",
                 display: "flex",
               }}
             >
@@ -232,8 +232,8 @@ export async function GET(
                   display: "flex",
                   width: `${barRatio}%`,
                   height: "24px",
-                  backgroundColor: "#0d9488",
-                  borderRadius: "6px",
+                  backgroundColor: "#047857",
+                  borderRadius: "4px",
                 }}
               />
             </div>
@@ -243,7 +243,7 @@ export async function GET(
                 textAlign: "right",
                 fontSize: "20px",
                 fontWeight: 700,
-                color: "#0f766e",
+                color: "#047857",
               }}
             >
               {formatMoney(optimizedMonthlyUsd)}/mo

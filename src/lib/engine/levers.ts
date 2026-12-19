@@ -2,9 +2,15 @@ import {
   resolveEffectiveRates,
   type ModelWithPricing,
 } from "@/lib/catalog/pricing";
-import { isModelSupportedForTask } from "@/lib/catalog/quality-tiers";
+import {
+  getQualityTierPlacement,
+  isModelSupportedForTask,
+} from "@/lib/catalog/quality-tiers";
 import { calculateBaselineBreakdown } from "@/lib/engine/baseline";
-import type { TaskType } from "@/lib/schemas/workload-constants";
+import type {
+  InferenceRegion,
+  TaskType,
+} from "@/lib/schemas/workload-constants";
 import type { WorkloadLineInput } from "@/lib/schemas/workload";
 
 export const CACHE_HIT_RATIO = 0.9;
@@ -24,6 +30,32 @@ export interface LeverEvaluation {
 }
 
 /**
+ * Evaluates input token reduction (prompt trimming / RAG chunk pruning) strictly on input cost share.
+ */
+export function evaluateTokenReductionLever(
+  postDowngradeMonthlyUsd: number,
+  target: ModelWithPricing,
+  line: Pick<
+    WorkloadLineInput,
+    "monthlyRequests" | "avgInputTokens" | "avgOutputTokens"
+  > & { tokenReductionShare?: number; region?: InferenceRegion },
+): LeverEvaluation {
+  const reductionShare = line.tokenReductionShare ?? 0;
+  if (reductionShare <= 0 || postDowngradeMonthlyUsd <= 0) {
+    return { savingsUsd: 0, warning: null };
+  }
+
+  const base = calculateBaselineBreakdown(line, target);
+  if (base.totalUsd <= 0) return { savingsUsd: 0, warning: null };
+  const inputShareOfSpend = base.inputCostUsd / base.totalUsd;
+  const savingsUsd = Math.max(
+    0,
+    postDowngradeMonthlyUsd * inputShareOfSpend * Math.min(0.6, reductionShare),
+  );
+  return { savingsUsd, warning: null };
+}
+
+/**
  * Evaluates prompt-caching savings strictly on the selected target model,
  * enforcing provider cache support, multi-request reuse (>= 2 calls), and
  * minimum prefix token thresholds.
@@ -32,7 +64,7 @@ export function evaluatePromptCachingLever(
   line: Pick<
     WorkloadLineInput,
     "monthlyRequests" | "avgInputTokens" | "repeatedPrefixShare"
-  >,
+  > & { region?: InferenceRegion; tokenReductionShare?: number },
   target: ModelWithPricing,
 ): LeverEvaluation {
   if (line.repeatedPrefixShare <= 0) {
@@ -57,8 +89,10 @@ export function evaluatePromptCachingLever(
     };
   }
 
+  const effectiveInputTokens =
+    line.avgInputTokens * (1 - Math.min(0.6, line.tokenReductionShare ?? 0));
   const repeatedPrefixTokensPerReq =
-    line.avgInputTokens * line.repeatedPrefixShare;
+    effectiveInputTokens * line.repeatedPrefixShare;
   const minTokens = target.pricing.cacheMinPrefixTokens ?? 0;
 
   if (minTokens > 0 && repeatedPrefixTokensPerReq < minTokens) {
@@ -72,6 +106,7 @@ export function evaluatePromptCachingLever(
     target.pricing,
     line.avgInputTokens,
     target.model.displayName,
+    { region: line.region },
   );
   if (rates.cachedReadPer1mUsd === null) {
     return { savingsUsd: 0, warning: null };
@@ -85,6 +120,44 @@ export function evaluatePromptCachingLever(
   const cachedPrefixCost = (totalPrefixTokens / 1_000_000) * effectiveCacheRate;
 
   const savingsUsd = Math.max(0, standardPrefixCost - cachedPrefixCost);
+  return { savingsUsd, warning: null };
+}
+
+/**
+ * Evaluates output length optimization strictly on remaining output spend.
+ * When exactRemainingOutputUsd is supplied (after input-only reduction/caching),
+ * it computes savings directly against untouched output spend bounded by remainingUsd.
+ */
+export function evaluateOutputOptimizationLever(
+  remainingUsd: number,
+  target: ModelWithPricing,
+  line: Pick<
+    WorkloadLineInput,
+    "monthlyRequests" | "avgInputTokens" | "avgOutputTokens"
+  > & { outputReductionShare?: number; region?: InferenceRegion },
+  exactRemainingOutputUsd?: number,
+): LeverEvaluation {
+  const reductionShare = line.outputReductionShare ?? 0;
+  if (reductionShare <= 0 || remainingUsd <= 0 || line.avgOutputTokens <= 0) {
+    return { savingsUsd: 0, warning: null };
+  }
+
+  const clampedShare = Math.min(0.6, reductionShare);
+  if (exactRemainingOutputUsd !== undefined) {
+    const eligibleOutputUsd = Math.max(
+      0,
+      Math.min(remainingUsd, exactRemainingOutputUsd),
+    );
+    return { savingsUsd: eligibleOutputUsd * clampedShare, warning: null };
+  }
+
+  const base = calculateBaselineBreakdown(line, target);
+  if (base.totalUsd <= 0) return { savingsUsd: 0, warning: null };
+  const outputShareOfSpend = base.outputCostUsd / base.totalUsd;
+  const savingsUsd = Math.max(
+    0,
+    remainingUsd * outputShareOfSpend * clampedShare,
+  );
   return { savingsUsd, warning: null };
 }
 
@@ -117,7 +190,54 @@ export function evaluateBatchLever(
 }
 
 /**
- * Evaluates conservative 30% easy-request routing on remaining post-batch spend.
+ * Evaluates time-window / off-peak workload distribution (e.g., DeepSeek Off-Peak UTC)
+ * strictly without double-counting with 24h Batch API traffic.
+ */
+export function evaluateWorkloadDistributionLever(
+  remainingAfterBatchUsd: number,
+  target: ModelWithPricing,
+  line: Pick<
+    WorkloadLineInput,
+    "monthlyRequests" | "avgInputTokens" | "avgOutputTokens"
+  > & { offPeakShare?: number; region?: InferenceRegion },
+): LeverEvaluation {
+  const offPeakShare = Math.min(1, Math.max(0, line.offPeakShare ?? 0));
+  if (offPeakShare <= 0 || remainingAfterBatchUsd <= 0) {
+    return { savingsUsd: 0, warning: null };
+  }
+
+  if (
+    target.pricing.offPeakInputPer1mUsd == null ||
+    target.pricing.offPeakOutputPer1mUsd == null
+  ) {
+    return {
+      savingsUsd: 0,
+      warning: `${target.model.displayName} uses flat 24/7 token pricing without off-peak window discounts; distribution savings set to $0.`,
+    };
+  }
+
+  const peakBase = calculateBaselineBreakdown(line, target, {
+    region: line.region,
+    offPeakShare: 0,
+  }).totalUsd;
+  const offPeakBase = calculateBaselineBreakdown(line, target, {
+    region: line.region,
+    offPeakShare,
+  }).totalUsd;
+
+  if (peakBase <= 0 || offPeakBase >= peakBase) {
+    return { savingsUsd: 0, warning: null };
+  }
+
+  const fractionalDrop = Math.max(0, (peakBase - offPeakBase) / peakBase);
+  return {
+    savingsUsd: Math.max(0, remainingAfterBatchUsd * fractionalDrop),
+    warning: null,
+  };
+}
+
+/**
+ * Evaluates conservative 30% easy-request routing on remaining post-batch/distribution spend.
  */
 export function evaluateRoutingLever(params: {
   afterBatchMonthlyUsd: number;
@@ -148,19 +268,38 @@ export function evaluateRoutingLever(params: {
     return { savingsUsd: 0, routingNote: null, warning: null };
   }
 
-  const requiredContext = line.avgInputTokens + line.avgOutputTokens;
+  const requiredContext = Math.max(
+    line.avgInputTokens + line.avgOutputTokens,
+    line.minContextTokens ?? 0,
+  );
   const compactCandidate = allModels
-    .filter(
-      (m) =>
-        m.model.availability === "available" &&
-        m.pricing.availability === "available" &&
-        m.model.tierClass === "smallest" &&
-        m.model.contextWindowTokens >= requiredContext &&
-        isModelSupportedForTask(m.model.modelSlug, line.taskType),
-    )
+    .filter((m) => {
+      if (
+        m.model.availability !== "available" ||
+        m.pricing.availability !== "available" ||
+        m.model.tierClass !== "smallest" ||
+        m.model.contextWindowTokens < requiredContext ||
+        (line.requireToolCalling && !m.model.supportsToolCalling) ||
+        (line.requireStructuredOutput && !m.model.supportsStructuredOutput) ||
+        !isModelSupportedForTask(m.model.modelSlug, line.taskType)
+      ) {
+        return false;
+      }
+      if (
+        line.requiredModalities &&
+        !line.requiredModalities.every((mod) =>
+          m.model.modalities.includes(mod),
+        )
+      ) {
+        return false;
+      }
+      const placement = getQualityTierPlacement(m.model.modelSlug, line.taskType);
+      return Boolean(placement && placement.qualityTier !== "unverified");
+    })
     .map((m) => ({
       item: m,
-      baseCost: calculateBaselineBreakdown(line, m).totalUsd,
+      baseCost: calculateBaselineBreakdown(line, m, { region: line.region })
+        .totalUsd,
     }))
     .sort((a, b) => a.baseCost - b.baseCost)[0];
 

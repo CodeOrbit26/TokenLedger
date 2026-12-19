@@ -1,98 +1,86 @@
 "use client";
 
 import * as React from "react";
-import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+export type WizardStepId =
+  | "describe"
+  | "provider"
+  | "details"
+  | "review"
+  | "calculate";
+
 export interface WizardStep {
-  readonly number: 1 | 2 | 3 | 4 | 5;
-  readonly id: "describe" | "provider" | "details" | "review" | "calculate";
+  readonly id: WizardStepId;
+  readonly number: number;
   readonly title: string;
-  readonly shortLabel: string;
 }
 
 export const WIZARD_STEPS: readonly WizardStep[] = [
-  { number: 1, id: "describe", title: "Describe usage", shortLabel: "Describe" },
-  {
-    number: 2,
-    id: "provider",
-    title: "Select provider & model",
-    shortLabel: "Provider",
-  },
-  {
-    number: 3,
-    id: "details",
-    title: "Configure workloads",
-    shortLabel: "Workloads",
-  },
-  {
-    number: 4,
-    id: "review",
-    title: "Review assumptions",
-    shortLabel: "Review",
-  },
-  {
-    number: 5,
-    id: "calculate",
-    title: "Calculate costs",
-    shortLabel: "Calculate",
-  },
-] as const;
-
-export type WizardStepId = WizardStep["id"];
+  { id: "describe", number: 1, title: "Describe your workload" },
+  { id: "provider", number: 2, title: "Select providers & models" },
+  { id: "details", number: 3, title: "Configure workloads" },
+  { id: "review", number: 4, title: "Review assumptions" },
+  { id: "calculate", number: 5, title: "Calculate costs" },
+];
 
 export function AnalysisStepper({
   activeStep,
-  completedSteps,
+  maxReachableIndex,
   onSelectStep,
+  rightSlot,
 }: {
   activeStep: WizardStepId;
-  completedSteps: ReadonlySet<WizardStepId>;
+  maxReachableIndex: number;
   onSelectStep: (step: WizardStepId) => void;
+  rightSlot?: React.ReactNode;
 }) {
+  const activeIndex = WIZARD_STEPS.findIndex((s) => s.id === activeStep);
+  const current = WIZARD_STEPS[activeIndex] ?? WIZARD_STEPS[0]!;
+
   return (
-    <nav aria-label="Workload analysis progress">
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {WIZARD_STEPS.map((step) => {
-          const isActive = step.id === activeStep;
-          const isCompleted = completedSteps.has(step.id) && !isActive;
+    <nav aria-label="Workload analysis progress" className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <span
+            data-testid="step-counter"
+            className="font-mono text-xs font-medium text-[var(--accent-text)]"
+          >
+            {current.number} of {WIZARD_STEPS.length}
+          </span>
+          <span className="text-sm font-medium text-[var(--text-primary)]">
+            {current.title}
+          </span>
+        </div>
+        {rightSlot ? <div>{rightSlot}</div> : null}
+      </div>
+
+      {/* Subtle 5-segment progress track — only completed prior steps are clickable */}
+      <ol className="grid grid-cols-5 gap-1.5" aria-label="Steps">
+        {WIZARD_STEPS.map((step, idx) => {
+          const isCurrent = step.id === activeStep;
+          const isCompleted = idx < activeIndex;
+          const isReachable = idx <= maxReachableIndex;
 
           return (
             <li key={step.id}>
               <button
                 type="button"
-                aria-current={isActive ? "step" : undefined}
-                onClick={() => onSelectStep(step.id)}
+                disabled={!isReachable}
+                aria-current={isCurrent ? "step" : undefined}
+                aria-label={`Step ${step.number}: ${step.title}`}
+                onClick={() => isReachable && onSelectStep(step.id)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40",
-                  isActive
-                    ? "border-[#0d9488] bg-teal-50/50 text-[#0b1526]"
+                  "block h-1 w-full rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-primary)]/40",
+                  isCurrent
+                    ? "scale-y-125 bg-[var(--text-primary)]"
                     : isCompleted
-                      ? "border-slate-200 bg-white text-[#0b1526] hover:bg-slate-50"
-                      : "border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-slate-100/70",
+                      ? "cursor-pointer bg-[var(--text-primary)]/70 hover:bg-[var(--text-primary)]"
+                      : isReachable
+                        ? "cursor-pointer bg-[var(--border-strong)] hover:bg-[var(--text-secondary)]"
+                        : "cursor-not-allowed bg-[var(--border-subtle)]",
                 )}
-              >
-                <span
-                  className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
-                    isActive
-                      ? "bg-[#0f766e] text-white"
-                      : isCompleted
-                        ? "bg-emerald-700 text-white"
-                        : "bg-slate-200 text-slate-700",
-                  )}
-                >
-                  {isCompleted ? (
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    step.number
-                  )}
-                </span>
-                <span className="min-w-0 text-xs font-semibold leading-tight">
-                  {step.title}
-                </span>
-              </button>
+              />
             </li>
           );
         })}

@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, Info, AlertCircle, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+export type ToastVariant = "default" | "success" | "error";
 
 export interface ToastItem {
   id: string;
   title: string;
   description?: string;
-  variant?: "info" | "success" | "error";
+  variant?: ToastVariant;
 }
 
 interface ToastContextValue {
@@ -27,10 +29,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const pushToast = React.useCallback(
     (toast: Omit<ToastItem, "id">) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-2), { ...toast, id }]);
-      setTimeout(() => {
-        dismiss(id);
-      }, 4500);
+      setToasts((prev) => [...prev, { ...toast, id }]);
+      setTimeout(() => dismiss(id), 4500);
     },
     [dismiss],
   );
@@ -56,31 +56,31 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={toast.id}
               role="status"
               className={cn(
-                "pointer-events-auto flex items-start gap-3 rounded-xl border bg-white p-4 shadow-[0_12px_30px_-8px_rgba(11,21,38,0.18)]",
+                "pointer-events-auto flex items-start gap-3 rounded-sm border bg-[var(--bg-surface)] p-4 text-[var(--text-primary)] shadow-xl",
                 toast.variant === "error"
-                  ? "border-red-200"
+                  ? "border-[var(--danger-border)]"
                   : toast.variant === "success"
-                    ? "border-emerald-200"
-                    : "border-slate-200",
+                    ? "border-[var(--positive-border)]"
+                    : "border-[var(--border-strong)]",
               )}
             >
               <Icon
                 className={cn(
                   "mt-0.5 h-4 w-4 shrink-0",
                   toast.variant === "error"
-                    ? "text-red-600"
+                    ? "text-[var(--danger)]"
                     : toast.variant === "success"
-                      ? "text-emerald-600"
-                      : "text-[#0d9488]",
+                      ? "text-[var(--positive)]"
+                      : "text-[var(--accent-primary)]",
                 )}
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#0b1526]">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {toast.title}
                 </p>
                 {toast.description ? (
-                  <p className="mt-0.5 text-xs text-slate-600">
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                     {toast.description}
                   </p>
                 ) : null}
@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(toast.id)}
-                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-xs p-1 text-[var(--text-muted)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -101,12 +101,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useToast(): ToastContextValue {
+export function useToast() {
   const ctx = React.useContext(ToastContext);
   if (!ctx) {
-    return {
-      pushToast: () => {},
-    };
+    throw new Error("useToast must be used within a ToastProvider.");
   }
   return ctx;
 }

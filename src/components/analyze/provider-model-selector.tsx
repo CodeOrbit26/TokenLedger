@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Check, Database, Layers, Timer } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import {
   getModelsForProvider,
   getModelWithPricing,
+  PRICING_SNAPSHOT_DATE,
+  PRICING_VERSION,
 } from "@/lib/catalog";
 import {
   PROVIDER_DESCRIPTIONS,
@@ -15,13 +17,21 @@ import {
 } from "@/lib/schemas/workload-constants";
 import { cn, formatCompactNumber } from "@/lib/utils";
 import { ProviderBadgeIcon } from "@/components/analyze/provider-badge-icon";
-import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 const TIER_LABELS: Record<ModelTierClass, string> = {
   flagship: "Flagship",
   mid_tier: "Mid-tier",
-  smallest: "Smallest",
+  smallest: "Compact",
 };
+
+type ModelCapabilityFilter =
+  | "all"
+  | "flagship"
+  | "mid_tier"
+  | "smallest"
+  | "caching"
+  | "batch";
 
 export function ProviderModelSelector({
   selectedProvider,
@@ -34,22 +44,71 @@ export function ProviderModelSelector({
   onSelectProvider: (provider: ProviderId, defaultModelSlug: string) => void;
   onSelectModel: (modelSlug: string) => void;
 }) {
-  const models = getModelsForProvider(selectedProvider);
+  const [modelFilter, setModelFilter] =
+    React.useState<ModelCapabilityFilter>("all");
+  const [searchQuery, setSearchQuery] = React.useState("");
+
+  const providerModels = React.useMemo(
+    () => getModelsForProvider(selectedProvider),
+    [selectedProvider],
+  );
+
+  const filteredModels = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return providerModels.filter((model) => {
+      if (modelFilter === "flagship" && model.tierClass !== "flagship") {
+        return false;
+      }
+      if (modelFilter === "mid_tier" && model.tierClass !== "mid_tier") {
+        return false;
+      }
+      if (modelFilter === "smallest" && model.tierClass !== "smallest") {
+        return false;
+      }
+      if (modelFilter === "caching" && !model.supportsPromptCaching) {
+        return false;
+      }
+      if (modelFilter === "batch" && !model.supportsBatchApi) {
+        return false;
+      }
+      if (q) {
+        const hay = `${model.displayName} ${model.modelSlug} ${model.notes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [providerModels, modelFilter, searchQuery]);
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          1. Choose AI provider
-        </p>
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">
+            Provider
+          </p>
+          <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+            Catalog {PRICING_VERSION} · Verified {PRICING_SNAPSHOT_DATE}
+          </span>
+        </div>
+
         <div
           role="radiogroup"
           aria-label="AI provider"
-          className="mt-2.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-2 sm:grid-cols-3"
         >
           {PROVIDER_VALUES.map((provider) => {
             const active = provider === selectedProvider;
-            const providerModels = getModelsForProvider(provider);
+            const availableForProvider = getModelsForProvider(provider).filter(
+              (m) => {
+                const entry = getModelWithPricing(m.modelSlug);
+                return (
+                  m.availability === "available" &&
+                  entry?.pricing.availability === "available" &&
+                  entry.pricing.inputPer1mUsd !== null &&
+                  entry.pricing.outputPer1mUsd !== null
+                );
+              },
+            );
             const meta = PROVIDER_DESCRIPTIONS[provider];
             return (
               <button
@@ -57,36 +116,38 @@ export function ProviderModelSelector({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                disabled={availableForProvider.length === 0}
                 onClick={() => {
-                  const first = providerModels[0]?.modelSlug ?? "";
+                  const first = availableForProvider[0]?.modelSlug ?? "";
+                  setModelFilter("all");
+                  setSearchQuery("");
                   onSelectProvider(provider, first);
                 }}
                 className={cn(
-                  "flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40",
+                  "flex cursor-pointer items-center gap-3 rounded-sm border p-3 text-left transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45",
                   active
-                    ? "border-[#0d9488] bg-teal-50/40 shadow-[0_1px_3px_rgba(13,148,136,0.12)]"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60",
+                    ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                    : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-subtle)]",
+                  availableForProvider.length === 0 &&
+                    "cursor-not-allowed opacity-50",
                 )}
               >
-                <ProviderBadgeIcon provider={provider} />
+                <ProviderBadgeIcon provider={provider} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#0b1526]">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-sm font-medium text-[var(--text-primary)]">
                       {PROVIDER_LABELS[provider]}
                     </span>
                     {active ? (
                       <Check
-                        className="h-4 w-4 shrink-0 text-[#0d9488]"
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]"
                         aria-hidden="true"
                       />
                     ) : null}
                   </div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    {meta.shortTag} · {providerModels.length} models
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600 line-clamp-2">
-                    {meta.summary}
+                  <p className="truncate font-mono text-[11px] text-[var(--text-subtle)]">
+                    {meta.shortTag}
                   </p>
                 </div>
               </button>
@@ -95,113 +156,166 @@ export function ProviderModelSelector({
         </div>
       </div>
 
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            2. Choose current model ({PROVIDER_LABELS[selectedProvider]})
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">
+            Current model ({PROVIDER_LABELS[selectedProvider]})
           </p>
-          <span className="font-mono text-[11px] text-slate-500">
-            Rates per 1M tokens · verified catalog
+          <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+            USD Input / Output per 1M tokens
           </span>
+        </div>
+
+        {/* Model search & capability filters */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-subtle)]"
+              aria-hidden="true"
+            />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter models..."
+              aria-label="Filter models by name or capability"
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Filter models by tier or capability"
+            className="flex flex-wrap gap-1"
+          >
+            {(
+              [
+                ["all", "All"],
+                ["flagship", "Flagship"],
+                ["mid_tier", "Mid-tier"],
+                ["smallest", "Compact"],
+                ["caching", "Cache"],
+                ["batch", "Batch 50%"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={modelFilter === key}
+                onClick={() => setModelFilter(key)}
+                className={cn(
+                  "cursor-pointer rounded-xs border px-2 py-1 font-mono text-[11px] transition-colors",
+                  modelFilter === key
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                    : "border-[var(--border-default)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div
           role="radiogroup"
           aria-label="Current model"
-          className="mt-2.5 grid gap-3 sm:grid-cols-2"
+          className="divide-y divide-[var(--border-subtle)] rounded-sm border border-[var(--border-default)] bg-[var(--bg-canvas)]"
         >
-          {models.map((model) => {
-            const active = model.modelSlug === selectedModelSlug;
-            const pricing = getModelWithPricing(model.modelSlug)?.pricing;
-
-            return (
+          {filteredModels.length === 0 ? (
+            <div className="p-4 text-xs text-[var(--text-muted)]">
+              No models match the current filter for {PROVIDER_LABELS[selectedProvider]}.{" "}
               <button
-                key={model.modelSlug}
                 type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => onSelectModel(model.modelSlug)}
-                className={cn(
-                  "flex flex-col justify-between rounded-xl border p-4 text-left transition-all cursor-pointer",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40",
-                  active
-                    ? "border-[#0d9488] bg-teal-50/35 shadow-[0_1px_3px_rgba(13,148,136,0.12)]"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60",
-                )}
+                onClick={() => {
+                  setModelFilter("all");
+                  setSearchQuery("");
+                }}
+                className="cursor-pointer font-medium text-[var(--accent-text)] hover:underline"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <ProviderBadgeIcon
-                        provider={selectedProvider}
-                        size="sm"
-                      />
-                      <div>
-                        <p className="text-sm font-semibold text-[#0b1526]">
-                          {model.displayName}
-                        </p>
-                        <p className="font-mono text-[11px] text-slate-500">
-                          {model.modelSlug}
-                        </p>
-                      </div>
-                    </div>
-
-                    <Badge
-                      variant={
-                        model.tierClass === "flagship"
-                          ? "navy"
-                          : model.tierClass === "mid_tier"
-                            ? "accent"
-                            : "neutral"
-                      }
-                    >
-                      {TIER_LABELS[model.tierClass]}
-                    </Badge>
-                  </div>
-
-                  <p className="mt-2.5 text-xs text-slate-600 leading-relaxed">
-                    {model.notes}
-                  </p>
-                </div>
-
-                <div className="mt-3.5 space-y-2 border-t border-slate-100 pt-3">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono">
-                      <Layers className="h-3 w-3 text-slate-500" aria-hidden="true" />
-                      {formatCompactNumber(model.contextWindowTokens)} ctx
-                    </span>
-                    {model.supportsPromptCaching ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-teal-800">
-                        <Database className="h-3 w-3" aria-hidden="true" />
-                        Caching
-                      </span>
-                    ) : null}
-                    {model.supportsBatchApi ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">
-                        <Timer className="h-3 w-3" aria-hidden="true" />
-                        Batch 50%
-                      </span>
-                    ) : null}
-                    {model.isOpenWeight ? (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                        Open-weight
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {pricing ? (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500">Input / Output</span>
-                      <span className="font-mono font-semibold tabular-nums text-[#0b1526]">
-                        ${pricing.inputPer1mUsd.toFixed(2)} / $
-                        {pricing.outputPer1mUsd.toFixed(2)} per 1M
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
+                Clear filters
               </button>
-            );
-          })}
+            </div>
+          ) : (
+            filteredModels.map((model) => {
+              const pricing = getModelWithPricing(model.modelSlug)?.pricing;
+              const isAvailable =
+                model.availability === "available" &&
+                pricing?.availability === "available" &&
+                pricing.inputPer1mUsd !== null &&
+                pricing.outputPer1mUsd !== null;
+              const active = model.modelSlug === selectedModelSlug;
+
+              return (
+                <button
+                  key={model.modelSlug}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={!isAvailable}
+                  onClick={() => isAvailable && onSelectModel(model.modelSlug)}
+                  className={cn(
+                    "flex w-full cursor-pointer flex-col gap-2 p-3.5 text-left transition-colors sm:flex-row sm:items-center sm:justify-between",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)]/45",
+                    active
+                      ? "bg-[var(--accent-soft)]"
+                      : "hover:bg-[var(--bg-surface-subtle)]",
+                    !isAvailable && "cursor-not-allowed opacity-50",
+                  )}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
+                        {model.displayName}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                        {TIER_LABELS[model.tierClass]} ·{" "}
+                        {formatCompactNumber(model.contextWindowTokens)} ctx
+                      </span>
+                      {model.supportsToolCalling ? (
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          Tools
+                        </span>
+                      ) : null}
+                      {model.supportsPromptCaching ? (
+                        <span className="font-mono text-[11px] text-[var(--accent-text)]">
+                          Cache
+                        </span>
+                      ) : null}
+                      {model.supportsBatchApi ? (
+                        <span className="font-mono text-[11px] text-[var(--positive)]">
+                          Batch 50%
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] line-clamp-1">
+                      {model.notes}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="font-mono text-xs font-medium tabular-nums text-[var(--text-primary)]">
+                      {isAvailable &&
+                      pricing?.inputPer1mUsd !== null &&
+                      pricing?.outputPer1mUsd !== null
+                        ? `$${pricing.inputPer1mUsd.toFixed(2)} / $${pricing.outputPer1mUsd.toFixed(2)}`
+                        : "Pricing unavailable"}
+                    </span>
+                    <span
+                      className={cn(
+                        "flex h-4 w-4 items-center justify-center rounded-full border",
+                        active
+                          ? "border-[var(--accent-text)] bg-[var(--accent-primary)] text-white"
+                          : "border-[var(--border-strong)]",
+                      )}
+                    >
+                      {active ? (
+                        <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                      ) : null}
+                    </span>
+                  </div>
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

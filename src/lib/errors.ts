@@ -30,6 +30,24 @@ export class NotFoundError extends AppError {
   }
 }
 
+export class UnauthorizedError extends AppError {
+  constructor(message: string = "Authentication required.") {
+    super(message, { statusCode: 401, code: "UNAUTHORIZED" });
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message: string = "You do not have permission to perform this action.") {
+    super(message, { statusCode: 403, code: "FORBIDDEN" });
+  }
+}
+
+export class GoneError extends AppError {
+  constructor(message: string = "This resource has expired or been revoked.") {
+    super(message, { statusCode: 410, code: "GONE" });
+  }
+}
+
 export class RateLimitError extends AppError {
   public readonly retryAfterSeconds: number;
 

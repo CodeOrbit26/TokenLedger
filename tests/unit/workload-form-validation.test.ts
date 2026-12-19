@@ -8,18 +8,18 @@ import {
 } from "@/lib/schemas/workload";
 
 describe("Workload Form Validation, Catalog Providers & Missing Counts", () => {
-  it("provides flagship, mid_tier, and smallest models across all 6 required providers", () => {
-    expect(PROVIDER_VALUES).toHaveLength(6);
+  it("provides verified models across all 9 required providers without fabricated tiers", () => {
+    expect(PROVIDER_VALUES).toHaveLength(9);
 
     for (const provider of PROVIDER_VALUES) {
       const models = getModelsForProvider(provider);
+      expect(models.length).toBeGreaterThanOrEqual(2);
       const tiers = new Set(models.map((m) => m.tierClass));
       expect(tiers.has("flagship")).toBe(true);
-      expect(tiers.has("mid_tier")).toBe(true);
-      expect(tiers.has("smallest")).toBe(true);
+      expect(tiers.has("mid_tier") || tiers.has("smallest")).toBe(true);
     }
 
-    expect(MODEL_CATALOGUE.length).toBeGreaterThanOrEqual(18);
+    expect(MODEL_CATALOGUE.length).toBeGreaterThanOrEqual(30);
   });
 
   it("rejects missing or null token counts and request volumes", () => {

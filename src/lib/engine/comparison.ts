@@ -8,6 +8,9 @@ import type { EvaluatedCandidate } from "@/lib/engine/eligibility";
 import type { ModelAlternative } from "@/lib/schemas/report";
 import {
   TASK_TYPE_LABELS,
+  type InferenceRegion,
+  type QualityTier,
+  type RankingObjective,
   type TaskType,
 } from "@/lib/schemas/workload-constants";
 
@@ -15,7 +18,7 @@ function buildTradeoffNote(
   candidate: ModelWithPricing,
   current: ModelWithPricing,
   taskType: TaskType,
-  qualityTier: "frontier" | "strong" | "efficient",
+  qualityTier: QualityTier,
   knownLimitations?: string,
 ): string {
   if (candidate.model.modelSlug === current.model.modelSlug) {
@@ -40,8 +43,9 @@ function buildRecommendationExplanation(params: {
   current: ModelWithPricing;
   netMonthlyUsd: number;
   currentMonthlyRaw: number;
-  qualityTier: "frontier" | "strong" | "efficient";
+  qualityTier: QualityTier;
   taskType: TaskType;
+  rankingObjective: RankingObjective;
 }): string {
   const {
     rank,
@@ -51,14 +55,19 @@ function buildRecommendationExplanation(params: {
     currentMonthlyRaw,
     qualityTier,
     taskType,
+    rankingObjective,
   } = params;
   const savings = Math.max(0, roundUsd(currentMonthlyRaw - netMonthlyUsd));
   if (candidate.model.modelSlug === current.model.modelSlug) {
-    return `Retaining ${candidate.model.displayName} preserves current behavior (${qualityTier} tier) at $${roundUsd(netMonthlyUsd).toFixed(2)}/mo after applicable cache/batch tuning.`;
+    return `Retaining ${candidate.model.displayName} preserves current behavior (${qualityTier} tier) at $${roundUsd(netMonthlyUsd).toFixed(2)}/mo after applicable tuning.`;
   }
   const rankPrefix =
     rank === 0
-      ? "Lowest-cost eligible option"
+      ? rankingObjective === "lowest_latency"
+        ? "Fastest latency-verified option"
+        : rankingObjective === "best_cost_quality"
+          ? "Top cost/quality fit"
+          : "Lowest-cost eligible option"
       : `Alternative #${rank + 1}`;
   return `${rankPrefix} for ${TASK_TYPE_LABELS[taskType]} (${qualityTier} tier), saving $${savings.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo vs. ${current.model.displayName}.`;
 }
@@ -71,6 +80,9 @@ export function buildTopThreeOptions(params: {
   targetPlacement: EvaluatedCandidate["placement"];
   taskType: TaskType;
   avgInputTokens?: number;
+  region?: InferenceRegion;
+  offPeakShare?: number;
+  rankingObjective?: RankingObjective;
 }): ModelAlternative[] {
   const {
     candidates,
@@ -80,11 +92,16 @@ export function buildTopThreeOptions(params: {
     targetPlacement,
     taskType,
     avgInputTokens = 1000,
+    region = "global",
+    offPeakShare = 0,
+    rankingObjective = "best_cost_quality",
   } = params;
 
-  const ranked = [...candidates]
-    .sort((a, b) => a.netEffectiveCostUsd - b.netEffectiveCostUsd)
-    .slice(0, 3);
+  const sorted = [...candidates];
+  if (rankingObjective === "cheapest_compatible" || rankingObjective === "keep_current_provider") {
+    sorted.sort((a, b) => a.netEffectiveCostUsd - b.netEffectiveCostUsd);
+  }
+  const ranked = sorted.slice(0, 3);
 
   const selected =
     ranked.length > 0
@@ -103,6 +120,7 @@ export function buildTopThreeOptions(params: {
       entry.candidate.pricing,
       avgInputTokens,
       entry.candidate.model.displayName,
+      { region, offPeakShare },
     );
     return {
       provider: entry.candidate.model.provider,
@@ -128,6 +146,7 @@ export function buildTopThreeOptions(params: {
         currentMonthlyRaw,
         qualityTier: entry.placement.qualityTier,
         taskType,
+        rankingObjective,
       }),
       benchmarkSourceName: entry.placement.benchmarkSourceName,
       benchmarkSourceUrl: entry.placement.benchmarkSourceUrl,

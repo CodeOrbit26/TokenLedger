@@ -1,80 +1,68 @@
 # Model Quality Tiers & Defensibility (`MODEL_TIERS.md`)
 
-Every model recommendation in TokenLedger must satisfy the user's stated quality bar (`must_stay_frontier`, `good_enough`, or `cheapest_that_works`) for the specific `task_type`. Cost alone never overrides quality eligibility.
+**Catalog Version:** `2026-12-19.v1` (`snap_2026_12_19_v1`)  
+**Source of Truth:** `src/lib/catalog/quality-tiers.ts`  
+**Coverage:** 9 providers · 35 models  
+
+Every recommendation in TokenLedger must satisfy the workload's `qualityRequirement` (`must_stay_frontier`, `good_enough`, or `cheapest_that_works`), `taskType`, context window, modality, tool-calling, structured-output, and latency constraints. **Price alone never overrides quality eligibility.**
 
 ---
 
-## Eligibility Rules by Quality Requirement
+## Eligibility Guardrails
 
-| Requirement | Eligible Quality Tiers | Guardrail |
+| Quality Requirement | Allowed Tiers | Automatic Safety Rule |
 | --- | --- | --- |
-| `must_stay_frontier` | `frontier` only | Excludes `strong` and `efficient` models and disables 30% compact-model routing. |
-| `good_enough` | `frontier`, `strong` (and `efficient` strictly for `classification_extraction` & `summarisation`) | Protects `chat`, `code_generation`, `rag_qa`, and `agentic_multi_step` from under-powered tiny models. |
-| `cheapest_that_works` | `frontier`, `strong`, `efficient` | Excludes ultra-small 3B edge models (`ministral-3b-2512`) from `code_generation` and `agentic_multi_step`. |
+| `must_stay_frontier` | `frontier` only | Blocks `strong`, `efficient`, and `unverified`; disables 30% compact-model routing. |
+| `good_enough` | `frontier`, `strong` (`efficient` only for `classification_extraction` & `summarisation`) | Protects `chat`, `code_generation`, `rag_qa`, and `agentic_multi_step`. |
+| `cheapest_that_works` | `frontier`, `strong`, `efficient` | Blocks `ministral-3b-2512` from `code_generation` and `agentic_multi_step`. |
+| *(Any requirement)* | **`unverified` is NEVER auto-recommended** | Prevents recommending Amazon Nova or Fireworks Kimi/GLM models lacking independent cross-task leaderboard parity. |
+
+Latency SLA guard: `measuredLatencyMs` is currently `null` across unbenchmarked catalog models rather than guessed; specifying a strict `latencySlaMs` filter excludes unmeasured candidates rather than fabricating latency numbers.
 
 ---
 
-## Task-Specific Quality Placements
+## Verified Model Placements (Matches `src/lib/catalog/quality-tiers.ts`)
 
-Sources referenced across placements:
-- **Artificial Analysis Intelligence, Coding, Knowledge & Agentic Leaderboards:** https://artificialanalysis.ai/leaderboards/models
-- **Provider Documentation:** [OpenAI](https://openai.com/api/pricing/), [Anthropic](https://www.anthropic.com/pricing), [Google Gemini](https://ai.google.dev/gemini-api/docs/pricing), [Mistral](https://mistral.ai/pricing), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), [Groq](https://groq.com/pricing)
+Reference sources:
+- [Artificial Analysis Model Leaderboards](https://artificialanalysis.ai/leaderboards/models)
+- Official docs: [OpenAI](https://openai.com/api/pricing/), [Anthropic](https://www.anthropic.com/pricing), [Google Gemini](https://ai.google.dev/gemini-api/docs/pricing), [AWS Bedrock](https://aws.amazon.com/bedrock/pricing/), [Mistral](https://mistral.ai/pricing), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), [Groq](https://groq.com/pricing), [Together AI](https://www.together.ai/pricing), [Fireworks AI](https://fireworks.ai/pricing)
 
-### 1. Chat (`chat`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra | `frontier` | AA Intelligence Index + OpenAI | Top-3 conversational nuance & complex tone control | High cost ($8/$40) overkill for FAQ replies | High |
-| Claude Opus 5.5 | `frontier` | AA Intelligence Index + Anthropic | Leading empathy, refusal calibration, and long-turn coherence | 5x output multiplier raises verbose chat bills | High |
-| Gemini 4 Carbon | `frontier` | AA Intelligence Index + Google | Top-tier multimodal reasoning across 1M context | High context-cache floor (4,096 tokens) | High |
-| GPT-4o / GPT-4.1 | `frontier` | OpenAI Model Cards | Established production conversational baselines | Superseded in cost-efficiency by GPT-6.1 Sol / Hydrogen | High |
-| GPT-6.1 Sol | `strong` | AA Intelligence Index + OpenAI | Near-frontier polish at 4x lower price than Astra | Slightly weaker on open-ended creative synthesis | High |
-| Claude Sonnet 5.5 | `strong` | AA Intelligence Index + Anthropic | Preferred SaaS assistant tier balancing latency & nuance | 5m sliding cache TTL drops on low-traffic apps | High |
-| Gemini 4 Hydrogen | `strong` | Google Gemini Docs | Fast everyday chat across 1M context at $1.50/$7.50 | Higher cache floor (4,096 tokens) | High |
-| Mistral Large 4 | `strong` | Mistral Docs + AA | Strong multilingual European chat at $1.36/$4.18 | Smaller ecosystem tooling than OpenAI/Anthropic | Medium |
-| DeepSeek-V4-Pro | `strong` | AA Intelligence Index + DeepSeek | Strong analytical chat at $1.32/$3.96 Peak | Peak UTC latency variability & data residency checks | Medium |
-| Llama 3.3 70B (Groq) | `strong` | AA Open-Weight + Groq | Fast LPU open-weight chat | 131K context cap; no prefix caching discount | High |
-| GPT-6 Luna / GPT-4o mini / Haiku 5.5 / Flash-Lite / Mistral Small 4 / DeepSeek-Flash / Maverick 17B / Llama 3.1 8B | `efficient` | Provider Docs & AA Speed | Low-cost FAQ & triage chat | Less reliable on ambiguous multi-turn escalation | High |
+| Model Slug | Provider | Chat | Class./Ext. | Summ. | Code Gen | RAG/Q&A | Agentic | Notes / Confidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `gpt-6.3-astra` | OpenAI | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | Flagship reasoning ($8/$40); 2x >272K ctx. |
+| `gpt-4o` | OpenAI | `frontier` | `strong` | `frontier` | `strong` | `frontier` | `strong` | Established 128K baseline. |
+| `gpt-4.1` | OpenAI | `frontier` | `frontier` | `strong` | `frontier` | `frontier` | `strong` | 1M ctx flat rate. |
+| `gpt-6.2-sol` | OpenAI | `strong` | `strong` | `strong` | `strong` | `strong` | `strong` | Primary workhorse ($2/$10). |
+| `gpt-6.1-terra` | OpenAI | `strong` | `strong` | `strong` | `strong` | `strong` | `strong` | Fast mid-tier ($1/$5). |
+| `gpt-4.1-mini` | OpenAI | `efficient` | `efficient` | `efficient` | `efficient` | `strong` | `efficient` | 1M ctx compact option. |
+| `gpt-6-luna` | OpenAI | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | High-volume budget endpoint ($0.10/$0.50). |
+| `gpt-4o-mini` | OpenAI | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | Legacy compact baseline ($0.15/$0.60). |
+| `claude-opus-5-5` | Anthropic | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | Top-tier reasoning ($4/$20). |
+| `claude-sonnet-5-5` | Anthropic | `strong` | `strong` | `strong` | `strong` | `strong` | `strong` | Balanced SaaS default ($2/$10). |
+| `claude-haiku-5-5` | Anthropic | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | Min 4,096 cache tokens; 5x >100K input. |
+| `gemini-4-carbon` | Google | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | `frontier` | Flagship 1M ctx ($4/$20); min 4,096 cache. |
+| `gemini-4-hydrogen` | Google | `strong` | `strong` | `strong` | `strong` | `strong` | `strong` | Fast workhorse ($1.50/$7.50); min 4,096 cache. |
+| `gemini-3.1-flash-lite` | Google | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | Verified **$0.25/$1.50** (2,048 min cache). |
+| `amazon-nova-premier` | AWS Bedrock | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
+| `amazon-nova-pro` | AWS Bedrock | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
+| `amazon-nova-lite` | AWS Bedrock | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
+| `amazon-nova-micro` | AWS Bedrock | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Text-only; excluded from auto-downgrades. |
+| `bedrock-llama-3.3-70b` | AWS Bedrock | `strong` | `strong` | `strong` | `strong` | `strong` | `efficient` | Medium conf.; 128K ctx; no cache/batch. |
+| `mistral-large-4` | Mistral | `strong` | `strong` | `strong` | `strong` | `strong` | `strong` | Medium conf.; verified **$0.70/$2.10**. |
+| `mistral-small-latest` | Mistral | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | 256K ctx; 90% cache read discount. |
+| `ministral-3b-2512` | Mistral | `efficient` | `efficient` | `efficient` | *restricted* | `efficient` | *restricted* | Edge 3B blocked on code & agentic tasks. |
+| `deepseek-v4-pro` | DeepSeek | `strong` | `strong` | `strong` | `frontier` | `strong` | `frontier` | Medium conf.; Peak $1.32/$3.96; no 24h Batch. |
+| `deepseek-flash` | DeepSeek | `efficient` | `efficient` | `efficient` | `strong` | `efficient` | `efficient` | Peak $0.30/$1.20; 50% Off-Peak UTC. |
+| `llama-3.3-70b-versatile` | Groq | `strong` | `strong` | `strong` | `strong` | `strong` | `efficient` | 131K ctx; Enterprise SLA; no cache/batch. |
+| `llama-4-maverick-17b-128e-instruct` | Groq | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | 131K ctx; no cache/batch modeled. |
+| `llama-3.1-8b-instant` | Groq | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | 8B compact; Enterprise SLA; no cache/batch. |
+| `together-deepseek-v4-pro` | Together AI | `strong` | `strong` | `strong` | `frontier` | `strong` | `frontier` | Medium conf.; US-hosted + 50% Batch API. |
+| `together-llama-3.3-70b` | Together AI | `strong` | `strong` | `strong` | `strong` | `strong` | `efficient` | Medium conf.; 128K ctx; 50% Batch API. |
+| `together-deepseek-flash` | Together AI | `efficient` | `efficient` | `efficient` | `strong` | `efficient` | `efficient` | Medium conf.; cache read + 50% Batch API. |
+| `together-llama-3.1-8b` | Together AI | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | `efficient` | Medium conf.; 50% Batch API. |
+| `fireworks-kimi-k3.1-pro` | Fireworks | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
+| `fireworks-glm-5.3` | Fireworks | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
+| `fireworks-deepseek-v4.1-flash` | Fireworks | `efficient` | `efficient` | `efficient` | `strong` | `efficient` | `efficient` | Medium conf.; 50% Spot async; US 1.25x. |
+| `fireworks-glm-5.3-flash` | Fireworks | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
 
-### 2. Classification & Extraction (`classification_extraction`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra / GPT-4.1 / Claude Opus 5.5 / Gemini 4 Carbon | `frontier` | AA Intelligence Index | Maximum edge-case schema fidelity | High over-provisioning cost for standard labels | High |
-| GPT-6.1 Sol / GPT-4.1 mini / GPT-4o / Claude Sonnet 5.5 / Gemini 4 Hydrogen / Mistral Large 4 / DeepSeek-V4-Pro / Llama 3.3 70B | `strong` | AA Knowledge & Provider Cards | High JSON compliance with few-shot examples | Higher per-token cost than compact extractors | High |
-| GPT-6 Luna / GPT-4o mini / Claude Haiku 5.5 / Gemini Flash-Lite / Mistral Small 4 / Ministral 3 3B / DeepSeek-Flash / Llama 4 Maverick / Llama 3.1 8B | `efficient` | AA Speed & Cost + Groq/Mistral Docs | Ideal cost-to-accuracy for deterministic schema tagging | May require strict JSON schema mode on nested extraction | High |
-
-### 3. Summarisation (`summarisation`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra / GPT-4o / Claude Opus 5.5 / Gemini 4 Carbon | `frontier` | AA Knowledge Work | Dense executive synthesis with minimal omission | Expensive on high input-token transcripts | High |
-| GPT-6.1 Sol / GPT-4.1 / GPT-4.1 mini / Claude Sonnet 5.5 / Gemini 4 Hydrogen / Mistral Large 4 / DeepSeek-V4-Pro / Llama 3.3 70B | `strong` | AA Knowledge Work + Provider Docs | Strong faithfulness on multi-page docs | Watch context cap (131K) on Llama 3.3 70B | High |
-| GPT-6 Luna / GPT-4o mini / Claude Haiku 5.5 / Gemini Flash-Lite / Mistral Small 4 / Ministral 3 3B / DeepSeek-Flash / Llama 4 Maverick / Llama 3.1 8B | `efficient` | Provider Docs & AA | Strong cost-efficiency for routine digests & call notes | Edge models (`3B`/`8B`) may miss subtle nuance on huge docs | Medium |
-
-### 4. Code Generation (`code_generation`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra / GPT-4.1 / Claude Opus 5.5 / Gemini 4 Carbon / DeepSeek-V4-Pro | `frontier` | AA Coding Index | Top multi-file architecture & debugging accuracy | High token spend on long repo contexts | High |
-| GPT-6.1 Sol / GPT-4o / Claude Sonnet 5.5 / Gemini 4 Hydrogen / Mistral Large 4 / DeepSeek-Flash / Llama 3.3 70B | `strong` | AA Coding Index + DeepSeek Docs | Reliable daily PR review, unit tests & refactoring | DeepSeek-Flash may need explicit lint verification on complex types | High |
-| GPT-4.1 mini / GPT-6 Luna / GPT-4o mini / Claude Haiku 5.5 / Gemini Flash-Lite / Mistral Small 4 / Llama 4 Maverick / Llama 3.1 8B | `efficient` | Provider Docs | Inline autocomplete and simple script generation | Higher retry rate on multi-file architectural edits | Medium |
-| Ministral 3 3B | `efficient` (restricted) | Mistral Card | Edge-size 3B footprint | **Excluded from `code_generation` recommendations** due to syntax/logic drop-off | High |
-
-### 5. RAG / Q&A (`rag_qa`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra / GPT-4o / GPT-4.1 / Claude Opus 5.5 / Gemini 4 Carbon | `frontier` | AA Knowledge Work | Strict citation grounding under conflicting sources | High cost when sending large top-k chunks uncached | High |
-| GPT-6.1 Sol / GPT-4.1 mini / Claude Sonnet 5.5 / Gemini 4 Hydrogen / Mistral Large 4 / DeepSeek-V4-Pro / Llama 3.3 70B | `strong` | AA Knowledge Work + Provider Cards | High retrieval accuracy paired with prompt caching | Llama 3.3 70B capped at 131K tokens & no prefix cache | High |
-| GPT-6 Luna / GPT-4o mini / Claude Haiku 5.5 / Gemini Flash-Lite / Mistral Small 4 / Ministral 3 3B / DeepSeek-Flash / Llama 4 Maverick / Llama 3.1 8B | `efficient` | Provider Docs | Fast lookup over concise curated passages | Higher hallucination risk on noisy multi-hop chunks | Medium |
-
-### 6. Agentic / Multi-step (`agentic_multi_step`)
-| Model | Quality Tier | Leaderboard / Docs | Reason for Placement | Known Limitations | Confidence |
-| --- | --- | --- | --- | --- | --- |
-| GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Carbon / DeepSeek-V4-Pro | `frontier` | AA Agentic Reasoning | Strong long-horizon planning, tool selection, and error recovery | Reasoning tokens billed as expensive output tokens | High |
-| GPT-6.1 Sol / GPT-4.1 / GPT-4o / Claude Sonnet 5.5 / Gemini 4 Hydrogen / Mistral Large 4 | `strong` | AA Agentic Reasoning + Provider Docs | Reliable multi-step tool execution for bounded workflows | Occasional tool-argument drift on deeply nested schemas | High |
-| GPT-4.1 mini / GPT-6 Luna / GPT-4o mini / Claude Haiku 5.5 / Gemini Flash-Lite / Mistral Small 4 / DeepSeek-Flash / Llama 3.3 70B / Llama 4 Maverick / Llama 3.1 8B | `efficient` | Provider Docs | Fast single-hop sub-agent workers and intent routers | Fragile on open-ended 5+ step agent loops | Medium |
-| Ministral 3 3B | `efficient` (restricted) | Mistral Card | Lightweight 3B router | **Excluded from `agentic_multi_step` recommendations** due to tool-call failure rates | High |
-
----
-
-## Engineering Judgment Notes
-
-1. **No Cheap-Only Recommendations:** `Ministral 3 3B` (`$0.10/$0.10`) is explicitly excluded from `code_generation` and `agentic_multi_step` even under `cheapest_that_works`, because failed multi-step retries cost more than a slightly pricier `strong` model.
-2. **Minimum Context & Cache Threshold Safety:** Candidate models must fit `avgInputTokens + avgOutputTokens <= contextWindowTokens`, and prompt caching never unlocks below the model's official minimum prefix threshold (`512`–`4,096` tokens).
+*(Canonical legacy aliases resolve cleanly: `gpt-6.2-astra` → `gpt-6.3-astra`, `gpt-6.1-sol` → `gpt-6.2-sol`, `deepseek-flash-offpeak` → `deepseek-flash`.)*

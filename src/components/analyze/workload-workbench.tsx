@@ -6,24 +6,28 @@ import {
   ArrowLeft,
   ArrowRight,
   Calculator,
-  CheckCircle2,
   Loader2,
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { getModelWithPricing } from "@/lib/catalog";
-import { calculateBaselineMonthlyCostUsd } from "@/lib/engine/cost-engine";
+import { formatCurrencyAmount } from "@/lib/engine/fx";
+import { computeDraftTelemetry } from "@/lib/reports/summary-helpers";
 import { EXAMPLE_WORKLOAD_PRESETS } from "@/lib/reports/sample-workloads";
 import {
   createDefaultFieldProvenance,
+  CURRENCY_VALUES,
   deriveInferredFields,
   PROVIDER_LABELS,
+  RANKING_OBJECTIVE_VALUES,
   WorkloadSubmissionSchema,
   type ExtractedWorkloadLine,
+  type IntakeMode,
   type ProviderId,
+  type RankingObjective,
+  type SupportedCurrency,
+  type WorkloadLineInput,
   type WorkloadSubmissionInput,
 } from "@/lib/schemas/workload";
-import { formatUsd } from "@/lib/utils";
 import {
   AnalysisStepper,
   WIZARD_STEPS,
@@ -35,23 +39,18 @@ import {
 } from "@/components/analyze/plain-english-intake";
 import { ProviderModelSelector } from "@/components/analyze/provider-model-selector";
 import { ReviewAssumptionsPanel } from "@/components/analyze/review-assumptions-panel";
+import { WorkloadImportPanel } from "@/components/analyze/workload-import-panel";
 import {
   validateDraftLine,
   WorkloadLineCard,
   type DraftWorkloadLine,
 } from "@/components/analyze/workload-line-card";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AnimatedNumber, SpotlightSurface } from "@/components/ui/motion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const DRAFT_STORAGE_KEY = "tokenledger_analyze_draft_v2";
 
@@ -59,10 +58,10 @@ function nextLineId(): string {
   return `line_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function createBlankLine(index: number): DraftWorkloadLine {
+function createBlankLine(): DraftWorkloadLine {
   return {
     id: nextLineId(),
-    label: index === 0 ? "Primary AI Workload" : `Workload Line #${index + 1}`,
+    label: "",
     provider: "openai",
     modelSlug: "gpt-4o",
     monthlyRequests: null,
@@ -70,16 +69,18 @@ function createBlankLine(index: number): DraftWorkloadLine {
     avgOutputTokens: null,
     taskType: "chat",
     qualityRequirement: "good_enough",
-    repeatedPrefixShare: 0.25,
-    batchEligibleShare: 0,
+    repeatedPrefixShare: null,
+    batchEligibleShare: null,
+    region: "global",
+    offPeakShare: 0,
     fieldProvenance: createDefaultFieldProvenance("explicit"),
   };
 }
 
-function fromSubmissionToDraftLines(
-  submission: WorkloadSubmissionInput,
+function fromSubmissionLinesToDraftLines(
+  rawLines: readonly WorkloadLineInput[],
 ): DraftWorkloadLine[] {
-  return submission.lines.map((line, index) => ({
+  return rawLines.map((line, index) => ({
     id: line.id ?? `preset_${index}_${nextLineId()}`,
     label: line.label,
     provider: line.provider,
@@ -91,6 +92,15 @@ function fromSubmissionToDraftLines(
     qualityRequirement: line.qualityRequirement,
     repeatedPrefixShare: line.repeatedPrefixShare,
     batchEligibleShare: line.batchEligibleShare,
+    region: line.region ?? "global",
+    offPeakShare: line.offPeakShare ?? 0,
+    latencySlaMs: line.latencySlaMs ?? null,
+    minContextTokens: line.minContextTokens ?? null,
+    requireToolCalling: line.requireToolCalling ?? false,
+    requireStructuredOutput: line.requireStructuredOutput ?? false,
+    tokenReductionShare: line.tokenReductionShare ?? 0,
+    outputReductionShare: line.outputReductionShare ?? 0,
+    dataSource: line.dataSource,
     fieldProvenance:
       line.fieldProvenance ?? createDefaultFieldProvenance("explicit"),
   }));
@@ -109,15 +119,19 @@ function fromExtractedToDraftLines(
     avgOutputTokens: line.avgOutputTokens,
     taskType: line.taskType,
     qualityRequirement: line.qualityRequirement ?? "good_enough",
-    repeatedPrefixShare: line.repeatedPrefixShare ?? 0.25,
-    batchEligibleShare: line.batchEligibleShare ?? 0,
+    repeatedPrefixShare: line.repeatedPrefixShare,
+    batchEligibleShare: line.batchEligibleShare,
+    region: "global",
+    offPeakShare: 0,
     fieldProvenance: line.fieldProvenance,
   }));
 }
 
 interface PersistedDraftState {
   activeStep: WizardStepId;
-  intakeMode: "manual" | "plain_english";
+  intakeMode: IntakeMode;
+  currency: SupportedCurrency;
+  rankingObjective: RankingObjective;
   plainDescription: string;
   lines: DraftWorkloadLine[];
   activeProviderLineIndex: number;
@@ -126,10 +140,12 @@ interface PersistedDraftState {
 }
 
 function getInitialDraftState(): PersistedDraftState {
-  const firstLine = createBlankLine(0);
+  const firstLine = createBlankLine();
   const fallback: PersistedDraftState = {
     activeStep: "describe",
     intakeMode: "manual",
+    currency: "USD",
+    rankingObjective: "best_cost_quality",
     plainDescription: "",
     lines: [firstLine],
     activeProviderLineIndex: 0,
@@ -150,8 +166,8 @@ function getInitialDraftState(): PersistedDraftState {
     }
 
     const validStepIds = new Set(WIZARD_STEPS.map((s) => s.id));
-    const safeLines = parsed.lines.map((item, idx) => ({
-      ...createBlankLine(idx),
+    const safeLines = parsed.lines.map((item) => ({
+      ...createBlankLine(),
       ...item,
       id: item.id || nextLineId(),
       fieldProvenance:
@@ -163,8 +179,15 @@ function getInitialDraftState(): PersistedDraftState {
         parsed.activeStep && validStepIds.has(parsed.activeStep)
           ? parsed.activeStep
           : "describe",
-      intakeMode:
-        parsed.intakeMode === "plain_english" ? "plain_english" : "manual",
+      intakeMode: parsed.intakeMode ?? "manual",
+      currency: CURRENCY_VALUES.includes(parsed.currency as SupportedCurrency)
+        ? (parsed.currency as SupportedCurrency)
+        : "USD",
+      rankingObjective: RANKING_OBJECTIVE_VALUES.includes(
+        parsed.rankingObjective as RankingObjective,
+      )
+        ? (parsed.rankingObjective as RankingObjective)
+        : "best_cost_quality",
       plainDescription:
         typeof parsed.plainDescription === "string"
           ? parsed.plainDescription
@@ -194,36 +217,41 @@ function useIsClient(): boolean {
   );
 }
 
-export function WorkloadWorkbench() {
+export function WorkloadWorkbench({
+  aiIntakeConfigured = true,
+}: {
+  aiIntakeConfigured?: boolean;
+}) {
   const isClient = useIsClient();
 
   if (!isClient) {
     return (
-      <div className="space-y-5" aria-busy="true">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {WIZARD_STEPS.map((step) => (
-            <Skeleton key={step.id} className="h-12 w-full rounded-xl" />
-          ))}
-        </div>
-        <Card>
-          <CardContent className="pt-6">
-            <Skeleton className="h-56 w-full rounded-xl" />
-          </CardContent>
-        </Card>
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-7 w-full rounded-sm" />
+        <Skeleton className="h-72 w-full rounded-md" />
       </div>
     );
   }
 
-  return <WorkloadWorkbenchInner />;
+  return (
+    <TooltipProvider delayDuration={150}>
+      <WorkloadWorkbenchInner aiIntakeConfigured={aiIntakeConfigured} />
+    </TooltipProvider>
+  );
 }
 
-function WorkloadWorkbenchInner() {
+function WorkloadWorkbenchInner({
+  aiIntakeConfigured,
+}: {
+  aiIntakeConfigured: boolean;
+}) {
   const router = useRouter();
   const { pushToast } = useToast();
 
   const [state, setState] = React.useState<PersistedDraftState>(
     getInitialDraftState,
   );
+  const [showImporters, setShowImporters] = React.useState(false);
   const [isParsingAi, setIsParsingAi] = React.useState(false);
   const [extractionResult, setExtractionResult] =
     React.useState<ExtractionSummary | null>(null);
@@ -232,11 +260,16 @@ function WorkloadWorkbenchInner() {
     title: string;
     message: string;
   } | null>(null);
+  const [step1Error, setStep1Error] = React.useState<string | null>(null);
+  const [step3Banner, setStep3Banner] = React.useState<string | null>(null);
+  const [step4ConfirmError, setStep4ConfirmError] = React.useState<string | null>(null);
   const [showLineErrors, setShowLineErrors] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [calcStage, setCalcStage] = React.useState<
+    "idle" | "validating" | "computing" | "navigating"
+  >("idle");
 
-  // Persist non-sensitive workload state continuously across reloads & failures.
   React.useEffect(() => {
     try {
       window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(state));
@@ -250,59 +283,50 @@ function WorkloadWorkbenchInner() {
     [state.lines],
   );
   const allLinesValid = lineValidations.every((v) => v.valid);
+  const providersValid = state.lines.every((l) => Boolean(l.provider && l.modelSlug));
 
-  const estimatedBaselineMonthlyUsd = React.useMemo(() => {
-    return state.lines.reduce((acc, line, index) => {
-      if (!lineValidations[index]?.valid) return acc;
-      const model = getModelWithPricing(line.modelSlug);
-      if (
-        !model ||
-        line.monthlyRequests === null ||
-        line.avgInputTokens === null ||
-        line.avgOutputTokens === null
-      ) {
-        return acc;
-      }
-      return (
-        acc +
-        calculateBaselineMonthlyCostUsd(
-          {
-            monthlyRequests: line.monthlyRequests,
-            avgInputTokens: line.avgInputTokens,
-            avgOutputTokens: line.avgOutputTokens,
-          },
-          model,
-        )
-      );
-    }, 0);
-  }, [state.lines, lineValidations]);
+  // Highest step the user has legitimately unlocked via completed steps
+  const maxReachableIndex = React.useMemo(() => {
+    if (!providersValid) return 1;
+    if (!allLinesValid) return 2;
+    if (!state.confirmedReview) return 3;
+    return 4;
+  }, [providersValid, allLinesValid, state.confirmedReview]);
 
-  const completedSteps = React.useMemo(() => {
-    const done = new Set<WizardStepId>();
-    if (state.plainDescription.trim().length > 0 || state.lines.length > 0) {
-      done.add("describe");
-    }
-    if (state.lines.every((l) => Boolean(l.provider && l.modelSlug))) {
-      done.add("provider");
-    }
-    if (allLinesValid) {
-      done.add("details");
-    }
-    if (allLinesValid && state.confirmedReview) {
-      done.add("review");
-    }
-    return done;
-  }, [state.plainDescription, state.lines, allLinesValid, state.confirmedReview]);
+  const telemetry = React.useMemo(
+    () =>
+      computeDraftTelemetry(
+        state.lines.map((l) => ({
+          monthlyRequests: l.monthlyRequests,
+          avgInputTokens: l.avgInputTokens,
+          avgOutputTokens: l.avgOutputTokens,
+          modelSlug: l.modelSlug,
+          region: l.region,
+          offPeakShare: l.offPeakShare,
+        })),
+        lineValidations.map((v) => v.valid),
+      ),
+    [state.lines, lineValidations],
+  );
 
-  function setActiveStep(step: WizardStepId) {
-    if (step === "review" || step === "calculate") {
-      setShowLineErrors(true);
-    }
+  function goToStep(step: WizardStepId) {
+    setStep1Error(null);
+    setStep3Banner(null);
+    setStep4ConfirmError(null);
     setState((prev) => ({ ...prev, activeStep: step }));
   }
 
-  async function handleExtractAi() {
-    if (state.plainDescription.trim().length < 12) return;
+  async function runAiExtraction(): Promise<boolean> {
+    setStep1Error(null);
+    const trimmed = state.plainDescription.trim();
+    if (trimmed.length > 0 && trimmed.length < 12) {
+      setStep1Error(
+        "Enter at least 12 characters to extract workloads, or clear the field to configure manually.",
+      );
+      return false;
+    }
+    if (trimmed.length === 0) return false;
+
     setIsParsingAi(true);
     setFallbackAlert(null);
     setExtractionResult(null);
@@ -329,9 +353,9 @@ function WorkloadWorkbenchInner() {
           message:
             payload.message ??
             payload.error?.message ??
-            "AI intake fell back safely. Continue configuring your workload manually.",
+            "AI intake is currently unavailable. Click Continue manually to pick providers and enter numbers directly.",
         });
-        return;
+        return false;
       }
 
       const mapped = fromExtractedToDraftLines(payload.lines);
@@ -353,29 +377,88 @@ function WorkloadWorkbenchInner() {
         description: "Review inferred and missing values before calculating.",
         variant: "success",
       });
+      return true;
     } catch {
       setFallbackAlert({
         variant: "warning",
-        title: "Temporary network error — manual mode intact",
+        title: "Temporary network error — manual mode ready",
         message:
-          "Your text is preserved. You can retry AI extraction or proceed directly to manual configuration.",
+          "Your text is preserved. Retry extraction or continue directly with manual setup.",
       });
+      return false;
     } finally {
       setIsParsingAi(false);
     }
+  }
+
+  async function handleStep1Continue() {
+    const trimmed = state.plainDescription.trim();
+    if (trimmed.length > 0 && trimmed.length < 12) {
+      setStep1Error(
+        "Enter at least 12 characters to extract workloads, or clear the field to configure manually.",
+      );
+      return;
+    }
+
+    if (trimmed.length >= 12 && !extractionResult && !fallbackAlert) {
+      const ok = await runAiExtraction();
+      if (ok) {
+        // Stay briefly on extracted preview or proceed cleanly into Step 3 if user clicks Review
+        return;
+      }
+      // If fallback appeared cleanly, user sees it right inline and can click Continue manually
+      return;
+    }
+
+    goToStep(extractionResult ? "details" : "provider");
+  }
+
+  function handleStep2Continue() {
+    if (!providersValid) return;
+    goToStep("details");
+  }
+
+  function handleStep3Continue() {
+    setShowLineErrors(true);
+    if (!allLinesValid) {
+      const invalidIds = state.lines
+        .filter((_, idx) => !lineValidations[idx]?.valid)
+        .map((l) => l.id);
+      setState((prev) => ({
+        ...prev,
+        expandedIds: Array.from(new Set([...prev.expandedIds, ...invalidIds])),
+      }));
+      setStep3Banner(
+        "Complete all highlighted required fields (name, requests, input/output tokens) before continuing.",
+      );
+      return;
+    }
+    setStep3Banner(null);
+    goToStep("review");
+  }
+
+  function handleStep4Continue() {
+    if (!allLinesValid) {
+      goToStep("details");
+      return;
+    }
+    if (!state.confirmedReview) {
+      setStep4ConfirmError(
+        "Check the confirmation box above to confirm your workload assumptions.",
+      );
+      return;
+    }
+    setStep4ConfirmError(null);
+    goToStep("calculate");
   }
 
   function applyExamplePreset(
     submission: WorkloadSubmissionInput,
     title: string,
   ) {
-    const nextLines = fromSubmissionToDraftLines(submission);
-    setFallbackAlert({
-      variant: "info",
-      title: `Loaded example template: ${title}`,
-      message:
-        "Review and adjust these sample numbers to match your real traffic before confirming.",
-    });
+    const nextLines = fromSubmissionLinesToDraftLines(submission.lines);
+    setFallbackAlert(null);
+    setStep3Banner(null);
     setExtractionResult(null);
     setShowLineErrors(false);
     setState((prev) => ({
@@ -387,29 +470,69 @@ function WorkloadWorkbenchInner() {
       confirmedReview: false,
       activeStep: "details",
     }));
+    pushToast({
+      title: `Loaded preset: ${title}`,
+      description: "Adjust volumes to reflect your actual usage before continuing.",
+      variant: "default",
+    });
+  }
+
+  function handleImportedWorkloads(imported: {
+    lines: readonly WorkloadLineInput[];
+    intakeMode: IntakeMode;
+    currency?: SupportedCurrency;
+    rankingObjective?: RankingObjective;
+    warnings: readonly string[];
+    summaryLabel: string;
+  }) {
+    const draftLines = fromSubmissionLinesToDraftLines(imported.lines);
+    setFallbackAlert(null);
+    setStep3Banner(
+      imported.warnings[0] ??
+        `Imported ${draftLines.length} endpoint(s) via ${imported.summaryLabel}. Verify task types before continuing.`,
+    );
+    setExtractionResult(null);
+    setShowLineErrors(false);
+    setShowImporters(false);
+    setState((prev) => ({
+      ...prev,
+      intakeMode: imported.intakeMode,
+      currency: imported.currency ?? prev.currency,
+      rankingObjective: imported.rankingObjective ?? prev.rankingObjective,
+      lines: draftLines,
+      activeProviderLineIndex: 0,
+      expandedIds: draftLines.map((l) => l.id),
+      confirmedReview: false,
+      activeStep: "details",
+    }));
   }
 
   function resetDraft() {
     window.localStorage.removeItem(DRAFT_STORAGE_KEY);
-    const blank = createBlankLine(0);
+    const blank = createBlankLine();
     setExtractionResult(null);
     setFallbackAlert(null);
+    setStep1Error(null);
+    setStep3Banner(null);
+    setStep4ConfirmError(null);
     setShowLineErrors(false);
     setSubmitError(null);
     setState({
       activeStep: "describe",
       intakeMode: "manual",
+      currency: "USD",
+      rankingObjective: "best_cost_quality",
       plainDescription: "",
       lines: [blank],
       activeProviderLineIndex: 0,
       expandedIds: [blank.id],
       confirmedReview: false,
     });
-    pushToast({ title: "Analysis draft cleared", variant: "info" });
+    pushToast({ title: "Draft reset", variant: "default" });
   }
 
   function addWorkloadLine() {
-    const fresh = createBlankLine(state.lines.length);
+    const fresh = createBlankLine();
     setState((prev) => ({
       ...prev,
       lines: [...prev.lines, fresh],
@@ -424,7 +547,7 @@ function WorkloadWorkbenchInner() {
     const copy: DraftWorkloadLine = {
       ...source,
       id: nextLineId(),
-      label: `${source.label} (Copy)`,
+      label: source.label.trim() ? `${source.label} (Copy)` : "",
       fieldProvenance: { ...source.fieldProvenance },
     };
     setState((prev) => {
@@ -481,23 +604,19 @@ function WorkloadWorkbenchInner() {
     setSubmitError(null);
 
     if (!allLinesValid) {
-      setSubmitError(
-        "Complete all missing or invalid workload fields before calculating.",
-      );
-      setActiveStep("details");
+      goToStep("details");
       return;
     }
 
     if (!state.confirmedReview) {
-      setSubmitError(
-        "Please confirm your reviewed workload assumptions in Step 4 before calculating.",
-      );
-      setActiveStep("review");
+      goToStep("review");
       return;
     }
 
     const submissionPayload: WorkloadSubmissionInput = {
       intakeMode: state.intakeMode,
+      currency: state.currency,
+      rankingObjective: state.rankingObjective,
       rawPromptText:
         state.intakeMode === "plain_english" && state.plainDescription.trim()
           ? state.plainDescription.trim()
@@ -512,8 +631,17 @@ function WorkloadWorkbenchInner() {
         avgOutputTokens: Number(line.avgOutputTokens),
         taskType: line.taskType,
         qualityRequirement: line.qualityRequirement,
-        repeatedPrefixShare: line.repeatedPrefixShare,
-        batchEligibleShare: line.batchEligibleShare,
+        repeatedPrefixShare: Number(line.repeatedPrefixShare ?? 0),
+        batchEligibleShare: Number(line.batchEligibleShare ?? 0),
+        region: line.region,
+        offPeakShare: line.offPeakShare,
+        latencySlaMs: line.latencySlaMs,
+        minContextTokens: line.minContextTokens,
+        requireToolCalling: line.requireToolCalling,
+        requireStructuredOutput: line.requireStructuredOutput,
+        tokenReductionShare: line.tokenReductionShare,
+        outputReductionShare: line.outputReductionShare,
+        dataSource: line.dataSource,
         inferredFields: deriveInferredFields(line.fieldProvenance),
         fieldProvenance: line.fieldProvenance,
       })),
@@ -528,7 +656,9 @@ function WorkloadWorkbenchInner() {
     }
 
     setIsSubmitting(true);
+    setCalcStage("validating");
     try {
+      setCalcStage("computing");
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -537,23 +667,38 @@ function WorkloadWorkbenchInner() {
 
       const payload = (await response.json()) as {
         report?: { publicId: string };
+        shareEditToken?: string;
         error?: { message?: string };
       };
 
       if (!response.ok || !payload.report?.publicId) {
         setSubmitError(
           payload.error?.message ??
-            "Could not calculate optimization report. Your inputs are saved.",
+            "Could not calculate optimization report. Your inputs remain preserved.",
         );
+        setCalcStage("idle");
         return;
       }
 
+      if (payload.shareEditToken) {
+        try {
+          window.sessionStorage.setItem(
+            `tokenledger_share_token_${payload.report.publicId}`,
+            payload.shareEditToken,
+          );
+        } catch {
+          // Ignore storage restrictions.
+        }
+      }
+
+      setCalcStage("navigating");
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
       router.push(`/results/${payload.report.publicId}`);
     } catch {
       setSubmitError(
-        "Temporary network failure while saving your report. Your entered data is safely preserved—click Calculate again to retry.",
+        "Temporary network failure while saving your report. Click Calculate again to retry.",
       );
+      setCalcStage("idle");
     } finally {
       setIsSubmitting(false);
     }
@@ -561,126 +706,144 @@ function WorkloadWorkbenchInner() {
 
   const activeProviderLine =
     state.lines[state.activeProviderLineIndex] ?? state.lines[0]!;
+  const isDirty =
+    state.plainDescription.trim().length > 0 ||
+    state.lines.length > 1 ||
+    state.lines[0]!.label.trim().length > 0 ||
+    state.lines[0]?.monthlyRequests !== null ||
+    state.lines[0]?.avgInputTokens !== null ||
+    state.lines[0]?.avgOutputTokens !== null ||
+    state.lines[0]?.repeatedPrefixShare !== null ||
+    state.lines[0]?.batchEligibleShare !== null ||
+    state.lines[0]?.modelSlug !== "gpt-4o";
 
   return (
     <div className="space-y-6">
       <AnalysisStepper
         activeStep={state.activeStep}
-        completedSteps={completedSteps}
-        onSelectStep={setActiveStep}
+        maxReachableIndex={maxReachableIndex}
+        onSelectStep={goToStep}
+        rightSlot={
+          <div className="flex items-center gap-3 text-xs">
+            {telemetry.baselineUsd > 0 ? (
+              <span className="font-mono text-[var(--text-secondary)]">
+                Baseline:{" "}
+                <AnimatedNumber
+                  value={telemetry.baselineUsd}
+                  format={(n) => `${formatCurrencyAmount(n, state.currency, 2)}/mo`}
+                />
+              </span>
+            ) : null}
+            {isDirty ? (
+              <button
+                type="button"
+                onClick={resetDraft}
+                className="inline-flex cursor-pointer items-center gap-1 text-[var(--text-subtle)] hover:text-[var(--text-primary)]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Reset
+              </button>
+            ) : null}
+          </div>
+        }
       />
 
-      {/* Example Templates & Reset Bar */}
-      <Card className="bg-slate-50/70">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Optional sample templates (only loaded on click)
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {EXAMPLE_WORKLOAD_PRESETS.map((preset) => (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    applyExamplePreset(preset.submission, preset.title)
-                  }
-                >
-                  {preset.title}
-                </Button>
-              ))}
+      {/* Focused Single-Step Surface */}
+      <div key={state.activeStep} className="animate-step-in">
+        {state.activeStep === "describe" ? (
+          <PlainEnglishIntakePanel
+            aiConfigured={aiIntakeConfigured}
+            description={state.plainDescription}
+            onDescriptionChange={(text) => {
+              setStep1Error(null);
+              setFallbackAlert(null);
+              setExtractionResult(null);
+              setState((prev) => ({ ...prev, plainDescription: text }));
+            }}
+            isParsing={isParsingAi}
+            extractionResult={extractionResult}
+            fallbackAlert={fallbackAlert}
+            validationError={step1Error}
+            showImporter={showImporters}
+            onToggleImporter={() => setShowImporters((v) => !v)}
+            importerSlot={<WorkloadImportPanel onImported={handleImportedWorkloads} />}
+            onExtract={() => void runAiExtraction()}
+            onClear={() => {
+              setExtractionResult(null);
+              setFallbackAlert(null);
+              setStep1Error(null);
+              setState((prev) => ({ ...prev, plainDescription: "" }));
+            }}
+            onContinue={() => {
+              if (fallbackAlert) {
+                goToStep("provider");
+              } else {
+                void handleStep1Continue();
+              }
+            }}
+            onProceedExtracted={() => goToStep("details")}
+          />
+        ) : null}
+
+        {state.activeStep === "provider" ? (
+          <SpotlightSurface className="space-y-6 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="font-sans text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                  Select providers &amp; current models
+                </h2>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Choose the provider and model currently serving{" "}
+                  <span className="text-[var(--text-primary)]">
+                    {activeProviderLine.label || "this workload"}
+                  </span>
+                  .
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const fresh = createBlankLine();
+                  setState((prev) => ({
+                    ...prev,
+                    lines: [...prev.lines, fresh],
+                    activeProviderLineIndex: prev.lines.length,
+                    expandedIds: [...prev.expandedIds, fresh.id],
+                    confirmedReview: false,
+                  }));
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add endpoint
+              </Button>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-center">
-            <div className="text-right">
-              <p className="text-[11px] text-slate-500">
-                Active workloads: {state.lines.length}
-              </p>
-              <p className="font-mono text-xs font-semibold tabular-nums text-[#0b1526]">
-                {formatUsd(estimatedBaselineMonthlyUsd, 2)}/mo est.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={resetDraft}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+            {state.lines.length > 1 ? (
+              <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-4">
+                {state.lines.map((line, idx) => (
+                  <button
+                    key={line.id}
+                    type="button"
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        activeProviderLineIndex: idx,
+                      }))
+                    }
+                    className={
+                      idx === state.activeProviderLineIndex
+                        ? "cursor-pointer rounded-sm border border-[var(--accent-text)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--text-primary)]"
+                        : "cursor-pointer rounded-sm border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }
+                  >
+                    #{idx + 1}: {line.label || "Untitled"}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
-      {/* Step 1: Describe Usage */}
-      {state.activeStep === "describe" ? (
-        <PlainEnglishIntakePanel
-          description={state.plainDescription}
-          onDescriptionChange={(text) =>
-            setState((prev) => ({ ...prev, plainDescription: text }))
-          }
-          isParsing={isParsingAi}
-          extractionResult={extractionResult}
-          fallbackAlert={fallbackAlert}
-          onExtract={handleExtractAi}
-          onClear={() => {
-            setExtractionResult(null);
-            setFallbackAlert(null);
-            setState((prev) => ({ ...prev, plainDescription: "" }));
-          }}
-          onSkipToManual={() => setActiveStep("provider")}
-          onProceedToReview={() => setActiveStep("details")}
-        />
-      ) : null}
-
-      {/* Step 2: Select Provider & Model */}
-      {state.activeStep === "provider" ? (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge variant="accent">Step 2 · Provider &amp; Model Selection</Badge>
-              {state.lines.length > 1 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {state.lines.map((line, idx) => (
-                    <Button
-                      key={line.id}
-                      type="button"
-                      size="sm"
-                      variant={
-                        idx === state.activeProviderLineIndex
-                          ? "primary"
-                          : "outline"
-                      }
-                      onClick={() =>
-                        setState((prev) => ({
-                          ...prev,
-                          activeProviderLineIndex: idx,
-                        }))
-                      }
-                    >
-                      Line #{idx + 1}: {line.label || "Untitled"}
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <CardTitle className="mt-1">
-              Select current provider and model for{" "}
-              <span className="text-[#0f766e]">
-                {activeProviderLine.label || "this workload"}
-              </span>
-            </CardTitle>
-            <CardDescription>
-              Verified model catalog across 6 providers (flagship, mid-tier, and
-              smallest tiers). You can also customize models per line in Step 3.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="space-y-6">
             <ProviderModelSelector
               selectedProvider={activeProviderLine.provider}
               selectedModelSlug={activeProviderLine.modelSlug}
@@ -708,11 +871,11 @@ function WorkloadWorkbenchInner() {
               }}
             />
 
-            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between border-t border-[var(--border-default)] pt-5">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setActiveStep("describe")}
+                onClick={() => goToStep("describe")}
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back
@@ -720,191 +883,240 @@ function WorkloadWorkbenchInner() {
               <Button
                 type="button"
                 variant="accent"
-                onClick={() => setActiveStep("details")}
+                disabled={!providersValid}
+                onClick={handleStep2Continue}
               >
-                Continue to workload details
+                Continue
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+          </SpotlightSurface>
+        ) : null}
 
-      {/* Step 3: Configure Workload Details */}
-      {state.activeStep === "details" ? (
-        <div className="space-y-4">
-          {fallbackAlert ? (
-            <Alert variant={fallbackAlert.variant} title={fallbackAlert.title}>
-              {fallbackAlert.message}
-            </Alert>
-          ) : null}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <Badge variant="accent">Step 3 · Workload Details</Badge>
-              <h2 className="mt-1.5 text-lg font-semibold text-[#0b1526]">
-                Configure volumes, tokens, task types &amp; optimization hints
-              </h2>
+        {state.activeStep === "details" ? (
+          <div className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="font-sans text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                  Configure workloads
+                </h2>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Specify monthly requests, average input/output tokens, and caching or batch eligibility.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <details className="relative">
+                  <summary className="cursor-pointer list-none rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                    Load sample preset
+                  </summary>
+                  <div className="absolute right-0 z-20 mt-1.5 w-60 rounded-sm border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-xl">
+                    {EXAMPLE_WORKLOAD_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          applyExamplePreset(preset.submission, preset.title)
+                        }
+                        className="block w-full cursor-pointer rounded-xs px-2.5 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+                <Button type="button" variant="outline" size="sm" onClick={addWorkloadLine}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add workload line
+                </Button>
+              </div>
             </div>
-            <Button type="button" variant="outline" onClick={addWorkloadLine}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add workload line
-            </Button>
-          </div>
 
-          <div className="space-y-4">
-            {state.lines.map((line, index) => (
-              <WorkloadLineCard
-                key={line.id}
-                index={index}
-                line={line}
-                expanded={state.expandedIds.includes(line.id)}
-                canRemove={state.lines.length > 1}
-                showValidationErrors={showLineErrors}
-                onToggleExpand={() => toggleLineExpanded(line.id)}
-                onChange={(next) => updateWorkloadLine(index, next)}
-                onDuplicate={() => duplicateWorkloadLine(index)}
-                onRemove={() => removeWorkloadLine(index)}
-              />
-            ))}
-          </div>
+            {step3Banner ? (
+              <Alert variant="warning" title="Check workload configuration">
+                {step3Banner}
+              </Alert>
+            ) : null}
 
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setActiveStep("provider")}
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to provider
-            </Button>
-            <Button
-              type="button"
-              variant="accent"
-              onClick={() => {
-                setShowLineErrors(true);
-                setActiveStep("review");
+            <div className="space-y-4">
+              {state.lines.map((line, index) => (
+                <WorkloadLineCard
+                  key={line.id}
+                  index={index}
+                  line={line}
+                  currency={state.currency}
+                  expanded={state.expandedIds.includes(line.id)}
+                  canRemove={state.lines.length > 1}
+                  showValidationErrors={showLineErrors}
+                  onToggleExpand={() => toggleLineExpanded(line.id)}
+                  onChange={(next) => {
+                    setStep3Banner(null);
+                    updateWorkloadLine(index, next);
+                  }}
+                  onDuplicate={() => duplicateWorkloadLine(index)}
+                  onRemove={() => removeWorkloadLine(index)}
+                />
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-[var(--border-default)] pt-5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => goToStep("provider")}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
+              </Button>
+              <Button type="button" variant="accent" onClick={handleStep3Continue}>
+                Continue
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {state.activeStep === "review" ? (
+          <div className="space-y-5">
+            <ReviewAssumptionsPanel
+              lines={state.lines}
+              currency={state.currency}
+              rankingObjective={state.rankingObjective}
+              onCurrencyChange={(c) => setState((prev) => ({ ...prev, currency: c }))}
+              onObjectiveChange={(obj) =>
+                setState((prev) => ({ ...prev, rankingObjective: obj }))
+              }
+              confirmed={state.confirmedReview}
+              confirmError={step4ConfirmError}
+              onConfirmedChange={(checked) => {
+                setStep4ConfirmError(null);
+                setState((prev) => ({ ...prev, confirmedReview: checked }));
               }}
-            >
-              Review assumptions
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
+              onEditWorkloads={() => goToStep("details")}
+              onEditLineModel={(idx) => {
+                setState((prev) => ({
+                  ...prev,
+                  activeProviderLineIndex: idx,
+                  activeStep: "provider",
+                }));
+              }}
+              onEditLineDetails={(idx) => {
+                const target = state.lines[idx];
+                setState((prev) => ({
+                  ...prev,
+                  expandedIds: target
+                    ? Array.from(new Set([...prev.expandedIds, target.id]))
+                    : prev.expandedIds,
+                  activeStep: "details",
+                }));
+              }}
+            />
+
+            <div className="flex items-center justify-between border-t border-[var(--border-default)] pt-5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => goToStep("details")}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
+              </Button>
+              <Button
+                type="button"
+                variant="accent"
+                disabled={!allLinesValid || !state.confirmedReview}
+                onClick={handleStep4Continue}
+              >
+                Continue
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {/* Step 4: Review Assumptions */}
-      {state.activeStep === "review" ? (
-        <div className="space-y-4">
-          <ReviewAssumptionsPanel
-            lines={state.lines}
-            confirmed={state.confirmedReview}
-            onConfirmedChange={(checked) =>
-              setState((prev) => ({ ...prev, confirmedReview: checked }))
-            }
-            onEditWorkloads={() => setActiveStep("details")}
-          />
+        {state.activeStep === "calculate" ? (
+          <SpotlightSurface className="space-y-6 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-7">
+            <div className="space-y-1">
+              <h2 className="font-sans text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                Calculate optimization report
+              </h2>
+              <p className="text-sm text-[var(--text-muted)]">
+                Your confirmed workloads will evaluate across verified vendor
+                pricing, caching thresholds, batching rules, and multi-criteria
+                model rankings.
+              </p>
+            </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setActiveStep("details")}
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to workloads
-            </Button>
-            <Button
-              type="button"
-              variant="accent"
-              disabled={!allLinesValid || !state.confirmedReview}
-              onClick={() => setActiveStep("calculate")}
-            >
-              Proceed to cost calculation
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Step 5: Calculate Costs */}
-      {state.activeStep === "calculate" ? (
-        <Card>
-          <CardHeader>
-            <Badge variant="emerald">Step 5 · Deterministic Calculation</Badge>
-            <CardTitle className="mt-1">
-              Ready to calculate your optimization report
-            </CardTitle>
-            <CardDescription>
-              Your verified workload configuration will run through our
-              deterministic pricing, quality-tier, prompt-caching, batching, and
-              routing engine.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs text-slate-500">Workload Lines</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[#0b1526]">
+            <div className="grid grid-cols-2 divide-x divide-[var(--border-default)] rounded-sm border border-[var(--border-default)] bg-[var(--bg-canvas)]">
+              <div className="p-4">
+                <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+                  Confirmed Endpoints
+                </p>
+                <p className="mt-1 font-mono text-2xl font-semibold text-[var(--text-primary)]">
                   {state.lines.length}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs text-slate-500">
-                  Estimated Current Monthly Spend
+              <div className="p-4">
+                <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-subtle)]">
+                  Current Baseline ({state.currency})
                 </p>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0b1526]">
-                  {formatUsd(estimatedBaselineMonthlyUsd, 2)}/mo
-                </p>
-              </div>
-              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4">
-                <p className="text-xs text-teal-800">Assumption Status</p>
-                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-teal-950">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                  {allLinesValid && state.confirmedReview
-                    ? "Reviewed & confirmed"
-                    : "Confirmation pending"}
+                <p className="mt-1 font-mono text-2xl font-semibold text-[var(--accent-text)]">
+                  <AnimatedNumber
+                    value={telemetry.baselineUsd}
+                    format={(n) => `${formatCurrencyAmount(n, state.currency, 2)}/mo`}
+                  />
                 </p>
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 p-4 text-xs text-slate-600">
-              <p className="font-semibold text-[#0b1526]">
-                Included workload lines
-              </p>
-              <ul className="mt-2 space-y-1.5">
-                {state.lines.map((line, i) => (
-                  <li
-                    key={line.id}
-                    className="flex items-center justify-between gap-2"
-                  >
-                    <span>
-                      {i + 1}. {line.label} ({PROVIDER_LABELS[line.provider]} ·{" "}
-                      {line.modelSlug})
+            <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] text-xs">
+              {state.lines.map((line, i) => (
+                <div
+                  key={line.id}
+                  className="flex items-center justify-between gap-2 py-2.5"
+                >
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {i + 1}. {line.label}{" "}
+                    <span className="font-mono font-normal text-[var(--text-muted)]">
+                      ({PROVIDER_LABELS[line.provider]} · {line.modelSlug})
                     </span>
-                    <span className="font-mono text-[#0b1526]">
-                      {line.monthlyRequests?.toLocaleString("en-US") ?? "?"} req/mo
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--text-secondary)]">
+                    {line.monthlyRequests?.toLocaleString("en-US") ?? "?"} req/mo
+                  </span>
+                </div>
+              ))}
             </div>
+
+            {calcStage !== "idle" ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="space-y-1.5 rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 font-mono text-xs text-[var(--text-secondary)]"
+              >
+                <p>
+                  {calcStage === "validating"
+                    ? "1/3 · Validating workload schema..."
+                    : calcStage === "computing"
+                      ? "2/3 · Computing sequential cost optimization on server..."
+                      : "3/3 · Opening generated optimization report..."}
+                </p>
+              </div>
+            ) : null}
 
             {submitError ? (
-              <Alert variant="error" title="Calculation blocked">
+              <Alert variant="error" title="Calculation failed">
                 {submitError}
               </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-t border-[var(--border-default)] pt-5 sm:flex-row sm:items-center sm:justify-between">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setActiveStep("review")}
+                onClick={() => goToStep("review")}
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Back to review
+                Back
               </Button>
               <Button
                 type="button"
@@ -926,9 +1138,9 @@ function WorkloadWorkbenchInner() {
                 )}
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+          </SpotlightSurface>
+        ) : null}
+      </div>
     </div>
   );
 }

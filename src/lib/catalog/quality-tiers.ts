@@ -1,3 +1,4 @@
+import { resolveCanonicalModelSlug } from "@/lib/catalog/models";
 import type {
   QualityRequirement,
   QualityTier,
@@ -10,16 +11,19 @@ export interface QualityTierPlacement {
   readonly benchmarkSourceUrl: string;
   readonly rationale: string;
   readonly knownLimitations: string;
-  readonly confidence: "high" | "medium";
+  readonly confidence: "high" | "medium" | "unverified";
 }
 
 const AA_URL = "https://artificialanalysis.ai/leaderboards/models";
 const OPENAI_URL = "https://openai.com/api/pricing/";
 const ANTHROPIC_URL = "https://www.anthropic.com/pricing";
 const GOOGLE_URL = "https://ai.google.dev/gemini-api/docs/pricing";
+const AWS_BEDROCK_URL = "https://aws.amazon.com/bedrock/pricing/";
 const MISTRAL_URL = "https://mistral.ai/pricing";
 const DEEPSEEK_URL = "https://api-docs.deepseek.com/quick_start/pricing";
 const GROQ_URL = "https://groq.com/pricing";
+const TOGETHER_URL = "https://www.together.ai/pricing";
+const FIREWORKS_URL = "https://fireworks.ai/pricing";
 
 const RESTRICTED_MODEL_TASKS: Record<string, ReadonlySet<TaskType>> = {
   "ministral-3b-2512": new Set(["code_generation", "agentic_multi_step"]),
@@ -32,7 +36,7 @@ function uniformTiers(
   rationales: Partial<Record<TaskType, string>>,
   defaultRationale: string,
   knownLimitations: string,
-  confidence: "high" | "medium" = "high",
+  confidence: "high" | "medium" | "unverified" = "high",
 ): Record<TaskType, QualityTierPlacement> {
   return {
     chat: {
@@ -86,11 +90,34 @@ function uniformTiers(
   };
 }
 
+function unverifiedTiers(
+  sourceName: string,
+  sourceUrl: string,
+  limitations: string,
+): Record<TaskType, QualityTierPlacement> {
+  return uniformTiers(
+    {
+      chat: "unverified",
+      classification_extraction: "unverified",
+      summarisation: "unverified",
+      code_generation: "unverified",
+      rag_qa: "unverified",
+      agentic_multi_step: "unverified",
+    },
+    sourceName,
+    sourceUrl,
+    {},
+    "Official provider pricing and capabilities are verified, but independent cross-task benchmark placement is unverified.",
+    limitations,
+    "unverified",
+  );
+}
+
 export const MODEL_QUALITY_MATRIX: Record<
   string,
   Record<TaskType, QualityTierPlacement>
 > = {
-  "gpt-6.2-astra": uniformTiers(
+  "gpt-6.3-astra": uniformTiers(
     {
       chat: "frontier",
       classification_extraction: "frontier",
@@ -102,8 +129,8 @@ export const MODEL_QUALITY_MATRIX: Record<
     "Artificial Analysis Intelligence Index",
     AA_URL,
     {},
-    "Top-tier OpenAI reasoning model across all complex benchmarks.",
-    "High cost ($8/$40 per 1M); reasoning tokens increase output bills.",
+    "Top-tier OpenAI reasoning model across complex reasoning, coding, and agentic benchmarks.",
+    "High cost ($8/$40 per 1M); prompts >272K trigger 2x long-context multiplier.",
   ),
   "gpt-4o": uniformTiers(
     {
@@ -118,7 +145,7 @@ export const MODEL_QUALITY_MATRIX: Record<
     OPENAI_URL,
     {},
     "Legacy GPT-4-class flagship often replaceable by newer high-efficiency tiers.",
-    "Higher token pricing than newer GPT-6.1 Sol / Gemini Hydrogen tiers.",
+    "Higher token pricing than newer GPT-6.2 Sol / Gemini Hydrogen tiers.",
   ),
   "gpt-4.1": uniformTiers(
     {
@@ -133,9 +160,9 @@ export const MODEL_QUALITY_MATRIX: Record<
     OPENAI_URL,
     {},
     "1M-context general baseline with strong coding and instruction adherence.",
-    "Slower on dense multi-step reasoning than flagship GPT-6.2/Opus.",
+    "Higher token rates than GPT-6.1 Terra on standard workflows.",
   ),
-  "gpt-6.1-sol": uniformTiers(
+  "gpt-6.2-sol": uniformTiers(
     {
       chat: "strong",
       classification_extraction: "strong",
@@ -147,8 +174,24 @@ export const MODEL_QUALITY_MATRIX: Record<
     "Artificial Analysis Intelligence Index",
     AA_URL,
     {},
-    "Balanced OpenAI mid-tier with 95% cache read discount and strong fidelity.",
-    "272K context ceiling without 2x long-context surcharge.",
+    "Balanced OpenAI mid-tier ($2/$10) with 95% cache read discount and strong fidelity.",
+    "272K context ceiling before 2x long-context surcharge.",
+  ),
+  "gpt-6.1-terra": uniformTiers(
+    {
+      chat: "strong",
+      classification_extraction: "strong",
+      summarisation: "strong",
+      code_generation: "strong",
+      rag_qa: "strong",
+      agentic_multi_step: "strong",
+    },
+    "Artificial Analysis Intelligence Index",
+    AA_URL,
+    {},
+    "OpenAI efficient mid-tier ($1/$5) delivering strong synthesis and structured JSON reliability.",
+    "272K context threshold triggers 2x long-context rate.",
+    "medium",
   ),
   "gpt-4.1-mini": uniformTiers(
     {
@@ -207,8 +250,8 @@ export const MODEL_QUALITY_MATRIX: Record<
     "Artificial Analysis Intelligence Index",
     AA_URL,
     {},
-    "Top-2 frontier composite score across coding, reasoning, and agentic tasks.",
-    "5x output token pricing penalizes verbose generation.",
+    "Top-tier frontier composite score across coding, reasoning, and agentic tasks.",
+    "5x output token pricing ($20/1M) penalizes verbose generation.",
   ),
   "claude-sonnet-5-5": uniformTiers(
     {
@@ -253,7 +296,7 @@ export const MODEL_QUALITY_MATRIX: Record<
     AA_URL,
     {},
     "Google flagship reasoning model for heavy multi-step and 1M-context workloads.",
-    "4,096-token minimum floor for context caching.",
+    "4,096-token minimum floor for explicit context caching.",
   ),
   "gemini-4-hydrogen": uniformTiers(
     {
@@ -268,7 +311,7 @@ export const MODEL_QUALITY_MATRIX: Record<
     GOOGLE_URL,
     {},
     "Fast everyday Gemini 4 workhorse balancing latency, 1M context, and quality.",
-    "4,096-token minimum floor for context caching.",
+    "4,096-token minimum floor for explicit context caching.",
   ),
   "gemini-3.1-flash-lite": uniformTiers(
     {
@@ -285,6 +328,42 @@ export const MODEL_QUALITY_MATRIX: Record<
     "High-volume budget Gemini tier suited for tagging, triage, and high-throughput Q&A.",
     "2,048-token cache floor; weaker on deep multi-file code synthesis.",
   ),
+  "amazon-nova-premier": unverifiedTiers(
+    "AWS Bedrock Nova Pricing",
+    AWS_BEDROCK_URL,
+    "Independent cross-task leaderboard parity unverified; excluded from automatic quality-preserving downgrades.",
+  ),
+  "amazon-nova-pro": unverifiedTiers(
+    "AWS Bedrock Nova Pricing",
+    AWS_BEDROCK_URL,
+    "Independent cross-task leaderboard parity unverified; excluded from automatic quality-preserving downgrades.",
+  ),
+  "amazon-nova-lite": unverifiedTiers(
+    "AWS Bedrock Nova Pricing",
+    AWS_BEDROCK_URL,
+    "Independent cross-task leaderboard parity unverified; excluded from automatic quality-preserving downgrades.",
+  ),
+  "amazon-nova-micro": unverifiedTiers(
+    "AWS Bedrock Nova Pricing",
+    AWS_BEDROCK_URL,
+    "Text-only compact tier; independent cross-task leaderboard parity unverified.",
+  ),
+  "bedrock-llama-3.3-70b": uniformTiers(
+    {
+      chat: "strong",
+      classification_extraction: "strong",
+      summarisation: "strong",
+      code_generation: "strong",
+      rag_qa: "strong",
+      agentic_multi_step: "efficient",
+    },
+    "Artificial Analysis Open-Weight Index",
+    AWS_BEDROCK_URL,
+    {},
+    "Same open-weight Llama 3.3 70B architecture hosted inside AWS Bedrock VPC.",
+    "128K context ceiling; no documented prefix cache or Bedrock Nova Batch rate.",
+    "medium",
+  ),
   "mistral-large-4": uniformTiers(
     {
       chat: "strong",
@@ -297,8 +376,8 @@ export const MODEL_QUALITY_MATRIX: Record<
     "Mistral Pricing & Benchmarks",
     MISTRAL_URL,
     {},
-    "Mistral 1M-context flagship delivering strong multilingual synthesis at $1.36/$4.18.",
-    "Ephemeral prefix cache (<5m TTL) suits steady traffic.",
+    "Mistral 1M-context flagship delivering strong multilingual synthesis at $0.70/$2.10.",
+    "Ephemeral prefix cache (<5m TTL) suits steady traffic; EU geo-pinning adds ~10%.",
     "medium",
   ),
   "mistral-small-latest": uniformTiers(
@@ -344,7 +423,7 @@ export const MODEL_QUALITY_MATRIX: Record<
     DEEPSEEK_URL,
     {
       code_generation:
-        "Frontier-ranked coding performance at $1.32/$3.96 Peak token pricing.",
+        "Frontier-ranked coding performance at $1.32/$3.96 Peak token pricing ($0.66/$1.98 Off-Peak).",
       agentic_multi_step:
         "Unified thinking mode handles multi-step reasoning at high cost efficiency.",
     },
@@ -365,25 +444,10 @@ export const MODEL_QUALITY_MATRIX: Record<
     DEEPSEEK_URL,
     {
       code_generation:
-        "Strong coding loop accuracy while keeping output cost at $1.20/1M Peak.",
+        "Strong coding loop accuracy while keeping output cost at $1.20/1M Peak ($0.60 Off-Peak).",
     },
-    "Fast MoE tier offering $0.006/1M cache hits for repeated context workloads.",
+    "Fast MoE tier offering $0.006/1M cache hits and automatic 50% Off-Peak UTC scheduling.",
     "No dedicated 24h Batch API; Peak pricing applies during UTC business windows.",
-  ),
-  "deepseek-flash-offpeak": uniformTiers(
-    {
-      chat: "efficient",
-      classification_extraction: "efficient",
-      summarisation: "efficient",
-      code_generation: "strong",
-      rag_qa: "efficient",
-      agentic_multi_step: "efficient",
-    },
-    "DeepSeek Off-Peak Schedule",
-    DEEPSEEK_URL,
-    {},
-    "50% Off-Peak UTC rate ideal for scheduled async jobs and non-urgent pipelines.",
-    "Requires scheduling traffic outside 01:00–04:00 & 06:00–10:00 UTC weekdays.",
   ),
   "llama-3.3-70b-versatile": uniformTiers(
     {
@@ -430,24 +494,121 @@ export const MODEL_QUALITY_MATRIX: Record<
     "Ultra-low-cost $0.05/$0.08 open-weight 8B model for simple classification and routing.",
     "Small 8B capacity unsuitable for complex synthesis; no caching/batch discount.",
   ),
+  "together-deepseek-v4-pro": uniformTiers(
+    {
+      chat: "strong",
+      classification_extraction: "strong",
+      summarisation: "strong",
+      code_generation: "frontier",
+      rag_qa: "strong",
+      agentic_multi_step: "frontier",
+    },
+    "Artificial Analysis Open-Weight Index",
+    TOGETHER_URL,
+    {},
+    "Same open-weight DeepSeek V4 Pro weights hosted on US US/SOC2 Together AI endpoints.",
+    "No documented KV cache read tier on serverless Together; supports 50% Batch API.",
+    "medium",
+  ),
+  "together-llama-3.3-70b": uniformTiers(
+    {
+      chat: "strong",
+      classification_extraction: "strong",
+      summarisation: "strong",
+      code_generation: "strong",
+      rag_qa: "strong",
+      agentic_multi_step: "efficient",
+    },
+    "Artificial Analysis Open-Weight Index",
+    TOGETHER_URL,
+    {},
+    "Managed Llama 3.3 70B Instruct Turbo hosted on Together AI with 50% Batch support.",
+    "128K context limit; symmetric $0.88/$0.88 input/output pricing.",
+    "medium",
+  ),
+  "together-deepseek-flash": uniformTiers(
+    {
+      chat: "efficient",
+      classification_extraction: "efficient",
+      summarisation: "efficient",
+      code_generation: "strong",
+      rag_qa: "efficient",
+      agentic_multi_step: "efficient",
+    },
+    "Together AI Pricing & AA Open-Weight",
+    TOGETHER_URL,
+    {},
+    "DeepSeek Flash weights hosted on Together AI ($0.14/$0.28) with 50% Batch support.",
+    "Cache read savings require sticky prefix routing.",
+    "medium",
+  ),
+  "together-llama-3.1-8b": uniformTiers(
+    {
+      chat: "efficient",
+      classification_extraction: "efficient",
+      summarisation: "efficient",
+      code_generation: "efficient",
+      rag_qa: "efficient",
+      agentic_multi_step: "efficient",
+    },
+    "Together AI Pricing",
+    TOGETHER_URL,
+    {},
+    "Llama 3.1 8B Turbo hosted on Together AI with Batch API eligibility.",
+    "Compact 8B parameter capacity.",
+    "medium",
+  ),
+  "fireworks-kimi-k3.1-pro": unverifiedTiers(
+    "Fireworks AI Pricing",
+    FIREWORKS_URL,
+    "Independent cross-task leaderboard parity unverified; US geo-pinning adds 1.25x.",
+  ),
+  "fireworks-glm-5.3": unverifiedTiers(
+    "Fireworks AI Pricing",
+    FIREWORKS_URL,
+    "Independent cross-task leaderboard parity unverified; US geo-pinning adds 1.25x.",
+  ),
+  "fireworks-deepseek-v4.1-flash": uniformTiers(
+    {
+      chat: "efficient",
+      classification_extraction: "efficient",
+      summarisation: "efficient",
+      code_generation: "strong",
+      rag_qa: "efficient",
+      agentic_multi_step: "efficient",
+    },
+    "Fireworks AI & Open-Weight Index",
+    FIREWORKS_URL,
+    {},
+    "DeepSeek Flash open-weight series hosted on Fireworks FireAttention with 50% Spot batch.",
+    "US geo-pinning applies 1.25x multiplier.",
+    "medium",
+  ),
+  "fireworks-glm-5.3-flash": unverifiedTiers(
+    "Fireworks AI Pricing",
+    FIREWORKS_URL,
+    "Independent cross-task leaderboard parity unverified; US geo-pinning adds 1.25x.",
+  ),
 };
 
 export function getQualityTierPlacement(
   modelSlug: string,
   taskType: TaskType,
 ): QualityTierPlacement | undefined {
-  return MODEL_QUALITY_MATRIX[modelSlug]?.[taskType];
+  const canonical = resolveCanonicalModelSlug(modelSlug);
+  return MODEL_QUALITY_MATRIX[canonical]?.[taskType];
 }
 
 export function isModelSupportedForTask(
   modelSlug: string,
   taskType: TaskType,
 ): boolean {
-  const blockedTasks = RESTRICTED_MODEL_TASKS[modelSlug];
+  const canonical = resolveCanonicalModelSlug(modelSlug);
+  const blockedTasks = RESTRICTED_MODEL_TASKS[canonical];
   if (blockedTasks?.has(taskType)) {
     return false;
   }
-  return Boolean(getQualityTierPlacement(modelSlug, taskType));
+  return Boolean(getQualityTierPlacement(canonical, taskType));
 }
 
 export function meetsQualityRequirement(
@@ -457,6 +618,11 @@ export function meetsQualityRequirement(
   modelSlug?: string,
 ): boolean {
   if (modelSlug && !isModelSupportedForTask(modelSlug, taskType)) {
+    return false;
+  }
+
+  // Never recommend an unverified model automatically to preserve safety guarantees.
+  if (tier === "unverified") {
     return false;
   }
 

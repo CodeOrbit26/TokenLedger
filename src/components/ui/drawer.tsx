@@ -19,10 +19,10 @@ export function DrawerContent({
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0b1526]/40" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)]" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed top-0 bottom-0 z-50 flex w-full max-w-sm flex-col border-slate-200 bg-white p-6 shadow-xl focus-visible:outline-none",
+          "fixed top-0 bottom-0 z-50 flex w-full max-w-sm flex-col border-[var(--border-default)] bg-[var(--bg-canvas)] p-6 text-[var(--text-primary)] shadow-2xl focus-visible:outline-none",
           side === "right" ? "right-0 border-l" : "left-0 border-r",
           className,
         )}
@@ -30,7 +30,7 @@ export function DrawerContent({
       >
         <DialogPrimitive.Close
           aria-label="Close drawer"
-          className="absolute right-4 top-4 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0b1526] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d9488]/40"
+          className="absolute right-4 top-4 rounded-xs p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </DialogPrimitive.Close>

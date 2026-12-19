@@ -57,6 +57,32 @@ export async function assertAndReserveAiBudget(
 ): Promise<void> {
   const env = getServerEnv();
   const dailyBudget = Math.min(5.0, env.AI_DAILY_BUDGET_USD);
+  const supabase = getSupabaseServerClient();
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc("reserve_ai_daily_spend", {
+        p_spend_date: getUtcDateString(),
+        p_daily_budget_usd: dailyBudget,
+        p_estimated_cost_usd: estimatedMaxUsd,
+      });
+
+      if (!error && Array.isArray(data) && data[0]) {
+        const row = data[0] as { allowed: boolean; spent_usd: number };
+        if (!row.allowed) {
+          throw new BudgetExceededError(
+            "Daily AI intake budget ($5.00/day safety cap) has been reached. Please use the manual workload builder below.",
+          );
+        }
+        resetIfNewUtcDay();
+        memoryLedger.spentUsd = Math.max(memoryLedger.spentUsd, Number(row.spent_usd));
+        return;
+      }
+    } catch (err) {
+      if (err instanceof BudgetExceededError) throw err;
+    }
+  }
+
   const currentSpend = await getUtcDailyAiSpendUsd();
 
   if (currentSpend + estimatedMaxUsd > dailyBudget) {

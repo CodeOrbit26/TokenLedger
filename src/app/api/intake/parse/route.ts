@@ -4,7 +4,7 @@ import { recordAiIntakeEvent } from "@/lib/db/report-repository";
 import { errorToResponse, ValidationError } from "@/lib/errors";
 import { PlainEnglishIntakeRequestSchema } from "@/lib/schemas/workload";
 import { extractClientIp, hashIp } from "@/lib/security/ip";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { checkRateLimitAsync } from "@/lib/security/rate-limit";
 import { readBoundedJson } from "@/lib/security/request-size";
 
 const INTAKE_RATE_LIMIT = {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   const ipHash = hashIp(extractClientIp(request));
 
   try {
-    checkRateLimit(ipHash, INTAKE_RATE_LIMIT);
+    await checkRateLimitAsync(ipHash, INTAKE_RATE_LIMIT);
 
     const body = await readBoundedJson(request);
     const parsed = PlainEnglishIntakeRequestSchema.safeParse(body);

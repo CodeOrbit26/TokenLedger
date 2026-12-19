@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { brandConfig } from "@/config/brand";
 import { PRICING_SNAPSHOT_DATE } from "@/lib/catalog/pricing";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -12,52 +13,66 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
-      <Badge variant="neutral">Legal</Badge>
-      <h1 className="mt-3 text-3xl font-semibold tracking-[-0.025em] text-[#0b1526]">
-        Terms of Service
-      </h1>
-      <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-        By using {brandConfig.fullTitle}, you agree to the following operating
-        terms.
-      </p>
+      <div className="border-b border-[var(--border-default)] pb-6">
+        <h1 className="font-sans text-2xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-[1.75rem]">
+          Terms of service
+        </h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-muted)]">
+          Estimation scope and operational terms governing {brandConfig.fullTitle}.
+        </p>
+      </div>
 
-      <div className="mt-8 space-y-5">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>1. Informational cost estimates</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-600 leading-relaxed">
+      <div className="mt-8 divide-y divide-[var(--border-default)] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)]">
+        <section className="p-5 sm:p-6">
+          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+            1. Modeled cost estimates
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
             All cost figures use published provider rates verified on{" "}
-            {PRICING_SNAPSHOT_DATE} alongside documented operational assumptions
-            (such as a 90% cache read ratio and a conservative 30% routing
-            split). Actual production invoices depend on live prompt lengths,
-            cache TTL hit rates, and vendor pricing changes.
-          </CardContent>
-        </Card>
+            {PRICING_SNAPSHOT_DATE} alongside documented assumptions (such as a
+            90% prefix cache hit ratio and explicit routing shares). Real
+            production bills depend on live token distributions, cache TTL hit
+            rates, and vendor pricing revisions.
+          </p>
+        </section>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>2. Quality validation responsibility</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-600 leading-relaxed">
-            Model tier classifications rely on published leaderboards and
-            provider documentation. Teams should validate candidate models
-            against their internal evaluation suite before cutting over
-            production traffic.
-          </CardContent>
-        </Card>
+        <section className="p-5 sm:p-6">
+          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+            2. Quality evaluation responsibility
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+            Model capability placements rely on published evaluations and vendor
+            documentation. Engineering teams should benchmark candidate models
+            against their internal evaluation suite before shifting production
+            traffic.
+          </p>
+        </section>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>3. Fair usage &amp; rate limits</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-600 leading-relaxed">
-            Automated scraping or bypassing IP rate limits on the AI intake or
-            lead-capture endpoints is prohibited. The AI extraction endpoint is
-            capped by a strict daily spending ceiling to maintain free public
-            access.
-          </CardContent>
-        </Card>
+        <section className="p-5 sm:p-6">
+          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+            3. Fair usage &amp; rate controls
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+            Automated scraping or bypassing IP rate limits on the intake parser or
+            report endpoints is prohibited. The AI extraction parser is governed
+            by a hard UTC daily spend ceiling.
+          </p>
+        </section>
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <Button asChild variant="outline" size="sm">
+          <Link href="/">
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to overview
+          </Link>
+        </Button>
+        <Button asChild variant="accent" size="sm">
+          <Link href="/analyze">
+            Analyze workload
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </Button>
       </div>
     </div>
   );

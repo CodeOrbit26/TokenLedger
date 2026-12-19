@@ -2,8 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, Lock, Share2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Lock,
+  Share2,
+  ShieldOff,
+} from "lucide-react";
 import { brandConfig } from "@/config/brand";
+import { DEMO_REPORT_ID } from "@/lib/reports/sample-workloads";
 import { formatUsd } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +23,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 
 export function ShareReportDialog({
@@ -28,6 +43,13 @@ export function ShareReportDialog({
 }) {
   const { pushToast } = useToast();
   const [copied, setCopied] = React.useState(false);
+  const [shareMeta, setShareMeta] = React.useState<{
+    isPublic: boolean;
+    expiresAt: string | null;
+    revokedAt: string | null;
+  } | null>(null);
+  const [expiryHours, setExpiryHours] = React.useState<string>("never");
+  const [updating, setUpdating] = React.useState(false);
 
   const shareUrl =
     typeof window !== "undefined"
@@ -35,9 +57,84 @@ export function ShareReportDialog({
       : `${brandConfig.appUrl}/report/${publicId}`;
 
   const shareText = encodeURIComponent(
-    `Ran an LLM cost audit with ${brandConfig.appName}: spotted ${formatUsd(annualSavingsUsd)}/yr (${savingsPercentage}%) in optimization savings across model sizing, caching & batching.`,
+    `Ran an LLM cost audit with ${brandConfig.appName}: modeled ${formatUsd(annualSavingsUsd)}/yr (${savingsPercentage}%) optimization potential across model sizing, caching & batching.`,
   );
   const encodedUrl = encodeURIComponent(shareUrl);
+
+  async function refreshShareState() {
+    try {
+      const res = await fetch(`/api/reports/${publicId}/share`);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          share?: {
+            isPublic: boolean;
+            expiresAt: string | null;
+            revokedAt: string | null;
+          };
+        };
+        if (data.share) setShareMeta(data.share);
+      }
+    } catch {
+      // Non-fatal in preview
+    }
+  }
+
+  async function updateShare(params: { isPublic: boolean; revokeNow?: boolean }) {
+    setUpdating(true);
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? window.sessionStorage.getItem(`tokenledger_share_token_${publicId}`)
+          : null;
+      const hoursNum =
+        expiryHours === "never" ? null : Number(expiryHours) || null;
+      const res = await fetch(`/api/reports/${publicId}/share`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "x-share-edit-token": token } : {}),
+        },
+        body: JSON.stringify({
+          isPublic: params.isPublic,
+          expiresInHours: hoursNum,
+          revokeNow: params.revokeNow ?? false,
+        }),
+      });
+      const payload = (await res.json()) as {
+        share?: {
+          isPublic: boolean;
+          expiresAt: string | null;
+          revokedAt: string | null;
+        };
+        error?: { message?: string };
+      };
+      if (!res.ok || !payload.share) {
+        pushToast({
+          title: "Could not update share settings",
+          description: payload.error?.message ?? "Owner session or edit token required.",
+          variant: "error",
+        });
+        return;
+      }
+      setShareMeta(payload.share);
+      pushToast({
+        title: params.revokeNow
+          ? "Public link revoked"
+          : payload.share.isPublic
+            ? "Public sharing enabled"
+            : "Public sharing paused",
+        variant: "success",
+      });
+    } catch {
+      pushToast({
+        title: "Network error",
+        description: "Unable to reach share controls right now.",
+        variant: "error",
+      });
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   async function handleCopy() {
     try {
@@ -58,11 +155,14 @@ export function ShareReportDialog({
     }
   }
 
+  const isRevokedOrPrivate =
+    shareMeta !== null && (!shareMeta.isPublic || Boolean(shareMeta.revokedAt));
+
   return (
-    <Dialog>
+    <Dialog onOpenChange={(open) => open && void refreshShareState()}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline">
-          <Share2 className="h-4 w-4" aria-hidden="true" />
+        <Button type="button" variant="outline" size="sm">
+          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
           Share report
         </Button>
       </DialogTrigger>
@@ -71,17 +171,17 @@ export function ShareReportDialog({
         <DialogHeader>
           <DialogTitle>Share sanitized public report</DialogTitle>
           <DialogDescription>
-            Anyone with this link can view models, workload volumes, and savings
-            breakdowns.
+            Anyone with an active link can inspect model choices, token volumes,
+            and cost optimization math without seeing contact PII.
           </DialogDescription>
         </DialogHeader>
 
         <div className="mt-4 space-y-4">
-          <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">
-            <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-sm border border-[var(--success-border)] bg-[var(--success-soft)] px-3 py-2 text-xs text-[var(--success-text)]">
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               Privacy enforced: email addresses, company names, and raw intake
-              notes are stripped at the server.
+              notes are stripped at the database projection layer.
             </span>
           </div>
 
@@ -107,7 +207,64 @@ export function ShareReportDialog({
             </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          {publicId !== DEMO_REPORT_ID ? (
+            <div className="space-y-3 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-[var(--text-primary)]">
+                  Sharing Consent &amp; Link Lifecycle
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  {shareMeta?.revokedAt
+                    ? "Revoked"
+                    : shareMeta?.isPublic === false
+                      ? "Private only"
+                      : shareMeta?.expiresAt
+                        ? `Expires ${new Date(shareMeta.expiresAt).toLocaleDateString()}`
+                        : "Active public link"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-40">
+                  <Select value={expiryHours} onValueChange={setExpiryHours}>
+                    <SelectTrigger aria-label="Link expiration">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="never">No expiry</SelectItem>
+                      <SelectItem value="24">Expire in 24 hours</SelectItem>
+                      <SelectItem value="168">Expire in 7 days</SelectItem>
+                      <SelectItem value="720">Expire in 30 days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={updating}
+                  onClick={() => updateShare({ isPublic: true })}
+                >
+                  {isRevokedOrPrivate ? "Re-enable link" : "Apply expiry"}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={updating || Boolean(shareMeta?.revokedAt)}
+                  onClick={() => updateShare({ isPublic: false, revokeNow: true })}
+                  className="text-[var(--danger-text)]"
+                >
+                  <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  Revoke link
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
             <Button asChild variant="outline" size="sm">
               <a
                 href={`https://twitter.com/intent/tweet?text=${shareText}&url=${encodedUrl}`}

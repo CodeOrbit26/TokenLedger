@@ -1,4 +1,8 @@
 import type { OptimizationReport } from "@/lib/schemas/report";
+import type {
+  RankingObjective,
+  SupportedCurrency,
+} from "@/lib/schemas/workload-constants";
 
 export interface PublicReportProjection {
   readonly publicId: string;
@@ -7,8 +11,13 @@ export interface PublicReportProjection {
   readonly calculatedAt: string;
   readonly calculationVersion: string;
   readonly pricingSnapshotDate: string;
+  readonly pricingSnapshotId?: string;
   readonly pricingVersion: string;
-  readonly currency: "USD";
+  readonly currency: SupportedCurrency;
+  readonly fxRateUsed?: number;
+  readonly fxSnapshotDate?: string;
+  readonly fxDisclaimer?: string;
+  readonly rankingObjective?: RankingObjective;
   readonly currentMonthlyUsd: number;
   readonly optimizedMonthlyUsd: number;
   readonly monthlySavingsUsd: number;
@@ -17,9 +26,12 @@ export interface PublicReportProjection {
   readonly meterlineMonthlyUsd: number;
   readonly meterlineAdditionalMonthlySavingsUsd: number;
   readonly meterlineAnnualSavingsUsd: number;
+  readonly costPerRequestUsd?: number;
+  readonly costPerMillionTokensUsd?: number;
   readonly savingsBand: "high" | "standard" | "minimal";
   readonly leverBreakdown: OptimizationReport["leverBreakdown"];
   readonly stageCosts: OptimizationReport["stageCosts"];
+  readonly reportStrategyBreakdown?: OptimizationReport["reportStrategyBreakdown"];
   readonly assumptions: OptimizationReport["assumptions"];
   readonly warnings: OptimizationReport["warnings"];
   readonly provenanceSummary?: OptimizationReport["provenanceSummary"];
@@ -41,8 +53,13 @@ export function toPublicReportProjection(
     calculatedAt: report.calculatedAt,
     calculationVersion: report.calculationVersion,
     pricingSnapshotDate: report.pricingSnapshotDate,
+    pricingSnapshotId: report.pricingSnapshotId,
     pricingVersion: report.pricingVersion,
     currency: report.currency,
+    fxRateUsed: report.fxRateUsed,
+    fxSnapshotDate: report.fxSnapshotDate,
+    fxDisclaimer: report.fxDisclaimer,
+    rankingObjective: report.rankingObjective,
     currentMonthlyUsd: report.currentMonthlyUsd,
     optimizedMonthlyUsd: report.optimizedMonthlyUsd,
     monthlySavingsUsd: report.monthlySavingsUsd,
@@ -52,9 +69,12 @@ export function toPublicReportProjection(
     meterlineAdditionalMonthlySavingsUsd:
       report.meterlineAdditionalMonthlySavingsUsd,
     meterlineAnnualSavingsUsd: report.meterlineAnnualSavingsUsd,
+    costPerRequestUsd: report.costPerRequestUsd,
+    costPerMillionTokensUsd: report.costPerMillionTokensUsd,
     savingsBand: report.savingsBand,
     leverBreakdown: report.leverBreakdown,
     stageCosts: report.stageCosts,
+    reportStrategyBreakdown: report.reportStrategyBreakdown,
     assumptions: report.assumptions,
     warnings: report.warnings,
     provenanceSummary: report.provenanceSummary,

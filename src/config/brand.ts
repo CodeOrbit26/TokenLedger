@@ -30,5 +30,5 @@ export const brandConfig: BrandConfig = {
   meterlineDiscountRate: 0.2,
   highSavingsThresholdUsd: 1000,
   lowSavingsThresholdUsd: 50,
-  primaryCtaLabel: "Analyze your LLM costs",
+  primaryCtaLabel: "Analyze workload",
 };

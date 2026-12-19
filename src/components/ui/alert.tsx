@@ -4,14 +4,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed",
+  "flex items-start gap-3 rounded-sm border p-4 text-sm leading-relaxed",
   {
     variants: {
       variant: {
-        info: "border-slate-200 bg-slate-50 text-slate-700",
-        success: "border-emerald-200 bg-emerald-50/70 text-emerald-950",
-        warning: "border-amber-200 bg-amber-50/80 text-amber-950",
-        error: "border-red-200 bg-red-50/80 text-red-950",
+        info: "border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--text-secondary)]",
+        success:
+          "border-[var(--positive-border)] bg-[var(--positive-soft)] text-[var(--text-primary)]",
+        warning:
+          "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--text-primary)]",
+        error:
+          "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--text-primary)]",
       },
     },
     defaultVariants: {
@@ -27,6 +30,13 @@ const ICONS = {
   error: AlertCircle,
 };
 
+const ICON_COLORS = {
+  info: "text-[var(--info)]",
+  success: "text-[var(--positive)]",
+  warning: "text-[var(--warning)]",
+  error: "text-[var(--danger)]",
+};
+
 export interface AlertProps
   extends React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof alertVariants> {
@@ -40,17 +50,23 @@ export function Alert({
   children,
   ...props
 }: AlertProps) {
-  const Icon = ICONS[variant ?? "info"];
+  const safeVariant = variant ?? "info";
+  const Icon = ICONS[safeVariant];
   return (
     <div
       role="status"
-      className={cn(alertVariants({ variant, className }))}
+      className={cn(alertVariants({ variant: safeVariant, className }))}
       {...props}
     >
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <Icon
+        className={cn("mt-0.5 h-4 w-4 shrink-0", ICON_COLORS[safeVariant])}
+        aria-hidden="true"
+      />
       <div className="min-w-0 flex-1 space-y-1">
-        {title ? <p className="font-semibold text-[#0b1526]">{title}</p> : null}
-        <div>{children}</div>
+        {title ? (
+          <p className="font-semibold text-[var(--text-primary)]">{title}</p>
+        ) : null}
+        <div className="text-[var(--text-secondary)]">{children}</div>
       </div>
     </div>
   );

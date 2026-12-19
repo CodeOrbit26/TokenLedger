@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { getServerEnv } from "@/config/env";
-import { MODEL_CATALOGUE } from "@/lib/catalog/models";
+import { MODEL_CATALOGUE, resolveCanonicalModelSlug } from "@/lib/catalog/models";
 import { logEvent } from "@/lib/logger";
 import {
   PlainEnglishIntakeOutputSchema,
@@ -22,7 +22,7 @@ Convert the user's plain-English description of their AI product or API usage in
   "lines": [
     {
       "label": string,
-      "provider": "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | null,
+      "provider": "openai" | "anthropic" | "google" | "aws_bedrock" | "mistral" | "deepseek" | "groq" | "together_ai" | "fireworks_ai" | null,
       "modelSlug": string | null,
       "monthlyRequests": integer >= 1 | null,
       "avgInputTokens": integer >= 1 | null,
@@ -49,12 +49,15 @@ Convert the user's plain-English description of their AI product or API usage in
 }
 
 Supported modelSlug values by provider:
-- openai: "gpt-6.2-astra", "gpt-4o", "gpt-4.1", "gpt-6.1-sol", "gpt-4.1-mini", "gpt-6-luna", "gpt-4o-mini"
+- openai: "gpt-6.3-astra", "gpt-4o", "gpt-4.1", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-4.1-mini", "gpt-6-luna", "gpt-4o-mini"
 - anthropic: "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"
 - google: "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.1-flash-lite"
+- aws_bedrock: "amazon-nova-premier", "amazon-nova-pro", "amazon-nova-lite", "amazon-nova-micro", "bedrock-llama-3.3-70b"
 - mistral: "mistral-large-4", "mistral-small-latest", "ministral-3b-2512"
-- deepseek: "deepseek-v4-pro", "deepseek-flash", "deepseek-flash-offpeak"
+- deepseek: "deepseek-v4-pro", "deepseek-flash"
 - groq: "llama-3.3-70b-versatile", "llama-4-maverick-17b-128e-instruct", "llama-3.1-8b-instant"
+- together_ai: "together-deepseek-v4-pro", "together-llama-3.3-70b", "together-deepseek-flash", "together-llama-3.1-8b"
+- fireworks_ai: "fireworks-kimi-k3.1-pro", "fireworks-glm-5.3", "fireworks-deepseek-v4.1-flash", "fireworks-glm-5.3-flash"
 
 CRITICAL PROVENANCE RULES:
 1. Split distinct use cases into separate items in "lines".
@@ -133,7 +136,7 @@ function normalizeExtractedLines(
   return lines.map((line) => {
     const provenance = { ...line.fieldProvenance };
     let provider = line.provider;
-    let modelSlug = line.modelSlug;
+    let modelSlug = line.modelSlug ? resolveCanonicalModelSlug(line.modelSlug) : null;
 
     if (modelSlug) {
       const exact = MODEL_CATALOGUE.find((m) => m.modelSlug === modelSlug);

@@ -11,7 +11,7 @@ export type { LeverChartDatum, SpendComparisonDatum };
 
 function ChartSkeleton({ label }: { label: string }) {
   return (
-    <div className="flex h-[260px] w-full items-center justify-center rounded-lg border border-slate-100 bg-slate-50/70 text-xs text-slate-600">
+    <div className="flex h-[260px] w-full items-center justify-center rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] font-mono text-xs text-[var(--text-muted)]">
       {label}
     </div>
   );
@@ -39,7 +39,7 @@ const DynamicSpendComparisonChart = dynamic(
   },
 );
 
-function useMountNearViewport(label: string) {
+function useDeferredChartMount(label: string) {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const [shouldRender, setShouldRender] = React.useState(false);
 
@@ -47,23 +47,33 @@ function useMountNearViewport(label: string) {
     const el = containerRef.current;
     if (!el || shouldRender) return;
 
-    if (typeof IntersectionObserver === "undefined") {
-      const frameId = requestAnimationFrame(() => setShouldRender(true));
-      return () => cancelAnimationFrame(frameId);
-    }
+    let mounted = false;
+    const activate = () => {
+      if (mounted) return;
+      mounted = true;
+      setShouldRender(true);
+    };
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setShouldRender(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "160px 0px" },
-    );
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries, obs) => {
+              if (entries.some((entry) => entry.isIntersecting)) {
+                activate();
+                obs.disconnect();
+              }
+            },
+            { rootMargin: "240px 0px" },
+          )
+        : null;
 
-    observer.observe(el);
-    return () => observer.disconnect();
+    observer?.observe(el);
+    const timeoutId = window.setTimeout(activate, 250);
+
+    return () => {
+      observer?.disconnect();
+      window.clearTimeout(timeoutId);
+    };
   }, [shouldRender]);
 
   return { containerRef, shouldRender, fallbackLabel: label };
@@ -74,7 +84,7 @@ export function LeverContributionChart({
 }: {
   data: LeverChartDatum[];
 }) {
-  const { containerRef, shouldRender, fallbackLabel } = useMountNearViewport(
+  const { containerRef, shouldRender, fallbackLabel } = useDeferredChartMount(
     "Loading savings breakdown chart...",
   );
 
@@ -94,7 +104,7 @@ export function SpendComparisonChart({
 }: {
   data: SpendComparisonDatum[];
 }) {
-  const { containerRef, shouldRender, fallbackLabel } = useMountNearViewport(
+  const { containerRef, shouldRender, fallbackLabel } = useDeferredChartMount(
     "Loading cost comparison chart...",
   );
 

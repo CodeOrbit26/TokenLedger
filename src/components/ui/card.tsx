@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_0_rgba(11,21,38,0.04)]",
+        "rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]",
         className,
       )}
       {...props}
@@ -36,7 +36,7 @@ export function CardTitle({
   return (
     <Tag
       className={cn(
-        "text-base font-semibold tracking-[-0.015em] text-[#0b1526]",
+        "font-sans text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]",
         className,
       )}
       {...props}
@@ -50,7 +50,10 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-sm text-slate-600 leading-relaxed", className)}
+      className={cn(
+        "text-sm text-[var(--text-muted)] leading-relaxed",
+        className,
+      )}
       {...props}
     />
   );
@@ -72,7 +75,7 @@ export function CardFooter({
   return (
     <div
       className={cn(
-        "flex items-center border-t border-slate-100 px-5 py-4 sm:px-6",
+        "flex items-center border-t border-[var(--border-default)] px-5 py-4 sm:px-6",
         className,
       )}
       {...props}

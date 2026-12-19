@@ -5,6 +5,7 @@ import {
   MODEL_CATALOGUE,
   MODEL_PRICING_REGISTRY,
   PRICING_VERSION,
+  resolveEffectiveRates,
   type ModelPricingEntry,
 } from "@/lib/catalog";
 import {
@@ -121,7 +122,7 @@ describe("Deterministic Cost & Optimization Engine", () => {
     const result = optimizeWorkloadLine({
       label: "Flagship Support Chat",
       provider: "openai",
-      modelSlug: "gpt-6.2-astra",
+      modelSlug: "gpt-6.3-astra",
       monthlyRequests: 25_000,
       avgInputTokens: 2_000,
       avgOutputTokens: 400,
@@ -134,7 +135,7 @@ describe("Deterministic Cost & Optimization Engine", () => {
 
     expect(result.levers.modelDowngradeUsd).toBeGreaterThan(0);
     expect(["frontier", "strong"]).toContain(result.recommendedQualityTier);
-    expect(result.recommendedModelSlug).not.toBe("gpt-6.2-astra");
+    expect(result.recommendedModelSlug).not.toBe("gpt-6.3-astra");
   });
 
   it("5. enforces prompt caching minimum token floors, cache write rates, and multi-request reuse", () => {
@@ -330,42 +331,29 @@ describe("Deterministic Cost & Optimization Engine", () => {
       ),
     ).toBe(false);
 
-    // Off-Peak DeepSeek rate must be excluded for non-deferrable synchronous workloads
-    expect(
-      codeEligibility.candidates.some(
-        (c) => c.candidate.model.modelSlug === "deepseek-flash-offpeak",
-      ),
-    ).toBe(false);
-
-    const asyncCodeEligibility = findEligibleModelCandidates(
-      {
-        label: "Nightly Code Indexer",
-        provider: "openai",
-        modelSlug: "gpt-4o",
-        monthlyRequests: 10_000,
-        avgInputTokens: 1_500,
-        avgOutputTokens: 500,
-        taskType: "code_generation",
-        qualityRequirement: "good_enough",
-        repeatedPrefixShare: 0.2,
-        batchEligibleShare: 0.9,
-        inferredFields: [],
-      },
-      allModels,
+    // DeepSeek Off-Peak UTC rate must strictly reflect scheduled offPeakShare (not fabricate batch savings)
+    const peakOnly = resolveEffectiveRates(
+      getModelWithPricing("deepseek-flash")!.pricing,
+      1_500,
+      "DeepSeek Flash",
+      { offPeakShare: 0 },
     );
-    expect(
-      asyncCodeEligibility.candidates.some(
-        (c) => c.candidate.model.modelSlug === "deepseek-flash-offpeak",
-      ),
-    ).toBe(true);
+    const mostlyOffPeak = resolveEffectiveRates(
+      getModelWithPricing("deepseek-flash")!.pricing,
+      1_500,
+      "DeepSeek Flash",
+      { offPeakShare: 0.9 },
+    );
+    expect(mostlyOffPeak.inputPer1mUsd).toBeLessThan(peakOnly.inputPer1mUsd);
+    expect(mostlyOffPeak.conditionWarning).toContain("Off-Peak");
   });
 
   it("11. guarantees non-double-counting across sequential intermediate stages", () => {
-    const current = getModelWithPricing("gpt-6.2-astra")!;
+    const current = getModelWithPricing("gpt-6.3-astra")!;
     const line: WorkloadLineInput = {
       label: "High-Volume Enterprise Assistant",
       provider: "openai",
-      modelSlug: "gpt-6.2-astra",
+      modelSlug: "gpt-6.3-astra",
       monthlyRequests: 80_000,
       avgInputTokens: 5_000,
       avgOutputTokens: 500,
