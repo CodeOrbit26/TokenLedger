@@ -66,3 +66,15 @@ Reference sources:
 | `fireworks-glm-5.3-flash` | Fireworks | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | `unverified` | Excluded from auto-downgrades. |
 
 *(Canonical legacy aliases resolve cleanly: `gpt-6.2-astra` → `gpt-6.3-astra`, `gpt-6.1-sol` → `gpt-6.2-sol`, `deepseek-flash-offpeak` → `deepseek-flash`.)*
+
+---
+
+## Subjective Judgments & Confidence Notes
+
+Public leaderboards do not cover every task × model × production prompt distribution cleanly, so the following placements involve explicit engineering judgment:
+
+- **Conservative `unverified` gating:** Amazon Nova (`premier`, `pro`, `lite`, `micro`) and Fireworks (`kimi-k3.1-pro`, `glm-5.3`, `glm-5.3-flash`) are marked `unverified` and blocked from automatic downgrade recommendations rather than extrapolating vendor marketing benchmarks to cross-task production parity.
+- **Task-specific overrides (`medium` confidence):** `mistral-large-4`, `deepseek-v4-pro`, `bedrock-llama-3.3-70b`, and Together/Fireworks open-weight endpoints carry medium confidence because real-world structured output reliability and latency vary across hosting providers and quantizations.
+- **Restricted edge model:** Blocking `ministral-3b-2512` from `code_generation` and `agentic_multi_step` is a conservative safety judgment based on its 3B parameter class even under `cheapest_that_works`.
+- **Uniform tier defaults:** Several workhorse models (`gpt-6.2-sol`, `claude-sonnet-5-5`, `gemini-4-hydrogen`) use uniform `strong` tiers across all six tasks as a pragmatic baseline; teams should validate task-specific accuracy with their own eval suite before switching production traffic.
+- **Latency exclusion:** Because no live cross-provider TTFT benchmark is run inside this repo, `measuredLatencyMs` is kept `null` rather than estimated from vendor claims.

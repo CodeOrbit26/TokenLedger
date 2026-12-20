@@ -129,7 +129,7 @@ export function AssumptionsConfidencePanel({
               <p className="text-[var(--text-muted)]">
                 All token input, output, cache read/write, and Batch API rates
                 trace to official vendor pricing recorded in{" "}
-                <span className="font-mono">docs/PRICING_DATA_SOURCES.md</span> under
+                <span className="font-mono">PRICING_SOURCES.md</span> under
                 version{" "}
                 <span className="font-mono">{report.pricingVersion}</span>.
               </p>

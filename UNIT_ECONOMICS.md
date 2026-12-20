@@ -20,7 +20,7 @@ Even with $0 paid ad spend, engineering/founder time and tooling carry real oppo
 | Direct CTO teardown outreach | 15 hrs (`$1,500`) | 30 | 1.5 | `$1,000` |
 | Meterline Gateway Telemetry Triggers | 4 hrs (`$400` marginal) | 120 | 4 | `$100` |
 
-**Blended Year-1 CAC assumption:** **`~$490` per paying customer** (including Resend/Vercel/OpenAI intake infra cost of `< $1/month` per 1,000 visitors, capped at `$5/day` on the AI parser).
+**Blended Year-1 CAC assumption:** **`~$490` per paying customer** (including Resend/Vercel/Gemini intake infra cost of `< $1/month` per 1,000 visitors, capped at `$5/day` on the AI parser).
 
 ## Funnel Conversion & Profitability Math
 
