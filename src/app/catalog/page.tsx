@@ -21,6 +21,7 @@ import {
   ModelCatalogExplorer,
   type CatalogExplorerRow,
 } from "@/components/catalog/model-catalog-explorer";
+import { Reveal } from "@/components/ui/motion";
 
 export const metadata: Metadata = {
   title: "Model Catalog & Pricing Intelligence",
@@ -63,14 +64,16 @@ export default function CatalogPage() {
         </p>
       </div>
 
-      <ModelCatalogExplorer
-        rows={rows}
-        providers={PRICING_PROVIDERS}
-        sources={PRICING_SOURCES}
-        changeLogs={INITIAL_PRICING_CHANGE_LOGS}
-        snapshotId={PRICING_SNAPSHOT_ID}
-        pricingVersion={PRICING_VERSION}
-      />
+      <Reveal delayMs={40}>
+        <ModelCatalogExplorer
+          rows={rows}
+          providers={PRICING_PROVIDERS}
+          sources={PRICING_SOURCES}
+          changeLogs={INITIAL_PRICING_CHANGE_LOGS}
+          snapshotId={PRICING_SNAPSHOT_ID}
+          pricingVersion={PRICING_VERSION}
+        />
+      </Reveal>
     </div>
   );
 }

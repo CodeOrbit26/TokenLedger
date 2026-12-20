@@ -191,7 +191,9 @@ export function QuickRateCalculator({
               </button>
             </div>
           </div>
+        </Reveal>
 
+        <Reveal delayMs={80}>
           <SpotlightSurface className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
             {/* Input + Slider strip */}
             <div className="grid gap-5 border-b border-[var(--border-default)] p-5 sm:grid-cols-2 lg:grid-cols-4">

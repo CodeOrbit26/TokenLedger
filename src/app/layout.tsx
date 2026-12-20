@@ -33,6 +33,10 @@ export const metadata: Metadata = {
 // Default to clean light theme unless user explicitly selected 'dark'
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tokenledger_theme');var r=document.documentElement;if(t==='dark'){r.classList.remove('light');r.classList.add('dark');}else{r.classList.remove('dark');r.classList.add('light');}}catch(e){}})();`;
 
+// Progressive-enhancement guard: only hide below-the-fold [data-reveal] nodes when JS runs
+// and motion is allowed; automatically disarms if React hydration fails within 2 seconds.
+const REVEAL_INIT_SCRIPT = `(function(){try{if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;var r=document.documentElement;r.classList.add('tl-reveal-armed');window.setTimeout(function(){if(!r.hasAttribute('data-reveal-hydrated'))r.classList.remove('tl-reveal-armed');},2000);}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -46,6 +50,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: REVEAL_INIT_SCRIPT }} />
       </head>
       <body className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased">
         <AppProviders>

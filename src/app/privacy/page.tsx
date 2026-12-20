@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { brandConfig } from "@/config/brand";
 import { Button } from "@/components/ui/button";
+import { Reveal, RevealGroup, RevealItem } from "@/components/ui/motion";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -23,57 +24,66 @@ export default function PrivacyPage() {
         </p>
       </div>
 
-      <div className="mt-8 divide-y divide-[var(--border-default)] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)]">
+      <RevealGroup className="mt-8 divide-y divide-[var(--border-default)] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)]">
         <section className="p-5 sm:p-6">
-          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-            1. What we collect
-          </h2>
-          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
-            When you calculate an optimization report, we store the structured
-            workload parameters (provider, model identifier, monthly calls,
-            token averages, task category, and cache/batch percentages) needed to
-            render your results URL. Work email addresses, company names, and
-            roles are stored only when explicitly submitted after viewing results.
-          </p>
+          <RevealItem index={0} staggerMs={60} offsetY={20}>
+            <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+              1. What we collect
+            </h2>
+            <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+              When you calculate an optimization report, we store the structured
+              workload parameters (provider, model identifier, monthly calls,
+              token averages, task category, and cache/batch percentages) needed to
+              render your results URL. Work email addresses, company names, and
+              roles are stored only when explicitly submitted after viewing results.
+            </p>
+          </RevealItem>
         </section>
 
         <section className="p-5 sm:p-6">
-          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-            2. Public shareable report URLs (/report/[id])
-          </h2>
-          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
-            Public report views and Open Graph previews require explicit sharing
-            consent and strip email addresses, company names, roles, and raw
-            plain-English intake notes at the server projection layer.
-          </p>
+          <RevealItem index={1} staggerMs={60} offsetY={20}>
+            <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+              2. Public shareable report URLs (/report/[id])
+            </h2>
+            <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+              Public report views and Open Graph previews require explicit sharing
+              consent and strip email addresses, company names, roles, and raw
+              plain-English intake notes at the server projection layer.
+            </p>
+          </RevealItem>
         </section>
 
         <section className="p-5 sm:p-6">
-          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-            3. Plain-English AI intake
-          </h2>
-          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
-            When configured, natural-language descriptions (max 2,000
-            characters) are parsed server-side strictly into editable JSON fields.
-            Never paste credentials, secret keys, or customer PII into the intake
-            field.
-          </p>
+          <RevealItem index={2} staggerMs={60} offsetY={20}>
+            <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+              3. Plain-English AI intake
+            </h2>
+            <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+              When configured, natural-language descriptions (max 2,000
+              characters) are parsed server-side strictly into editable JSON fields.
+              Never paste credentials, secret keys, or customer PII into the intake
+              field.
+            </p>
+          </RevealItem>
         </section>
 
         <section className="p-5 sm:p-6">
-          <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-            4. Security &amp; abuse protection
-          </h2>
-          <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
-            Client IP addresses are hashed with SHA-256 strictly for
-            sliding-window rate limiting and enforcing the daily AI spend cap. No
-            raw IPs or API secrets are persisted in client bundles or public
-            views.
-          </p>
+          <RevealItem index={3} staggerMs={60} offsetY={20}>
+            <h2 className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+              4. Security &amp; abuse protection
+            </h2>
+            <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">
+              Client IP addresses are hashed with SHA-256 strictly for
+              sliding-window rate limiting and enforcing the daily AI spend cap. No
+              raw IPs or API secrets are persisted in client bundles or public
+              views.
+            </p>
+          </RevealItem>
         </section>
-      </div>
+      </RevealGroup>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <Reveal delayMs={60}>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <Button asChild variant="outline" size="sm">
           <Link href="/">
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -86,7 +96,8 @@ export default function PrivacyPage() {
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </Button>
-      </div>
+        </div>
+      </Reveal>
     </div>
   );
 }

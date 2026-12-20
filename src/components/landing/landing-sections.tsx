@@ -6,7 +6,7 @@ import { ArrowRight, ChevronDown, ExternalLink } from "lucide-react";
 import type { ProviderMatrixRow } from "@/lib/reports/summary-helpers";
 import { cn, formatCompactNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Reveal } from "@/components/ui/motion";
+import { Reveal, RevealGroup, RevealItem } from "@/components/ui/motion";
 
 const METHODOLOGY_STEPS = [
   {
@@ -303,7 +303,9 @@ export function SupportedProvidersSection({
               </select>
             </div>
           </div>
+        </Reveal>
 
+        <Reveal delayMs={80}>
           <div className="overflow-x-auto border-t border-[var(--border-default)]">
             <table className="w-full text-left text-[13.5px]">
               <thead>
@@ -384,9 +386,9 @@ export function MethodologySection() {
       className="border-t border-[var(--border-default)] py-14 sm:py-16"
     >
       <div className="mx-auto max-w-[1120px] px-5 sm:px-6">
-        <Reveal>
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-4">
+        <div className="grid gap-8 lg:grid-cols-12">
+          <Reveal className="lg:col-span-4">
+            <div>
               <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                 Order of operations
               </h2>
@@ -415,46 +417,50 @@ export function MethodologySection() {
                 </p>
               </div>
             </div>
+          </Reveal>
 
-            <ol className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-default)] lg:col-span-8">
+          <RevealGroup className="lg:col-span-8">
+            <ol className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-default)]">
               {METHODOLOGY_STEPS.map((step, idx) => {
                 const selected = activeIdx === idx;
                 return (
                   <li key={step.index}>
-                    <button
-                      type="button"
-                      onClick={() => setActiveIdx(idx)}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      className={cn(
-                        "grid w-full cursor-pointer gap-1.5 px-3 py-4 text-left transition-colors duration-150 sm:grid-cols-12 sm:gap-4",
-                        selected
-                          ? "bg-[var(--bg-surface-subtle)]"
-                          : "hover:bg-[var(--bg-surface-subtle)]/60",
-                      )}
-                    >
-                      <span
+                    <RevealItem index={idx} staggerMs={65} offsetY={20}>
+                      <button
+                        type="button"
+                        onClick={() => setActiveIdx(idx)}
+                        onMouseEnter={() => setActiveIdx(idx)}
                         className={cn(
-                          "font-mono text-[12px] transition-colors sm:col-span-1",
+                          "grid w-full cursor-pointer gap-1.5 px-3 py-4 text-left transition-colors duration-150 sm:grid-cols-12 sm:gap-4",
                           selected
-                            ? "font-medium text-[var(--text-primary)]"
-                            : "text-[var(--text-subtle)]",
+                            ? "bg-[var(--bg-surface-subtle)]"
+                            : "hover:bg-[var(--bg-surface-subtle)]/60",
                         )}
                       >
-                        {step.index}
-                      </span>
-                      <h3 className="text-[14px] font-medium text-[var(--text-primary)] sm:col-span-4">
-                        {step.title}
-                      </h3>
-                      <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)] sm:col-span-7">
-                        {step.description}
-                      </p>
-                    </button>
+                        <span
+                          className={cn(
+                            "font-mono text-[12px] transition-colors sm:col-span-1",
+                            selected
+                              ? "font-medium text-[var(--text-primary)]"
+                              : "text-[var(--text-subtle)]",
+                          )}
+                        >
+                          {step.index}
+                        </span>
+                        <h3 className="text-[14px] font-medium text-[var(--text-primary)] sm:col-span-4">
+                          {step.title}
+                        </h3>
+                        <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)] sm:col-span-7">
+                          {step.description}
+                        </p>
+                      </button>
+                    </RevealItem>
                   </li>
                 );
               })}
             </ol>
-          </div>
-        </Reveal>
+          </RevealGroup>
+        </div>
       </div>
     </section>
   );
@@ -469,9 +475,9 @@ export function FaqSection() {
       className="border-t border-[var(--border-default)] py-14 sm:py-16"
     >
       <div className="mx-auto max-w-[1120px] px-5 sm:px-6">
-        <Reveal>
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-4">
+        <div className="grid gap-8 lg:grid-cols-12">
+          <Reveal className="lg:col-span-4">
+            <div>
               <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                 Questions
               </h2>
@@ -479,40 +485,44 @@ export function FaqSection() {
                 Methodology, pricing sources, and data privacy.
               </p>
             </div>
+          </Reveal>
 
-            <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-default)] lg:col-span-8">
+          <RevealGroup className="lg:col-span-8">
+            <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-default)]">
               {FAQ_ITEMS.map((item, idx) => {
                 const expanded = openIndex === idx;
                 return (
                   <div key={item.question}>
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => setOpenIndex(expanded ? null : idx)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:opacity-75"
-                    >
-                      <span>{item.question}</span>
-                      <ChevronDown
-                        className={cn(
-                          "h-4 w-4 shrink-0 text-[var(--text-subtle)] transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          expanded && "rotate-180 text-[var(--text-primary)]",
-                        )}
-                        aria-hidden="true"
-                      />
-                    </button>
-                    <div className="accordion-panel" data-open={expanded}>
-                      <div className="accordion-inner">
-                        <p className="pb-4 pr-6 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
-                          {item.answer}
-                        </p>
+                    <RevealItem index={idx} staggerMs={55} offsetY={20}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setOpenIndex(expanded ? null : idx)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:opacity-75"
+                      >
+                        <span>{item.question}</span>
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 shrink-0 text-[var(--text-subtle)] transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                            expanded && "rotate-180 text-[var(--text-primary)]",
+                          )}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <div className="accordion-panel" data-open={expanded}>
+                        <div className="accordion-inner">
+                          <p className="pb-4 pr-6 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                            {item.answer}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    </RevealItem>
                   </div>
                 );
               })}
             </div>
-          </div>
-        </Reveal>
+          </RevealGroup>
+        </div>
       </div>
     </section>
   );

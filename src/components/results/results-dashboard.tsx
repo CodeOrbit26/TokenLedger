@@ -23,7 +23,7 @@ import { formatCompactNumber } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Reveal, SpotlightSurface } from "@/components/ui/motion";
+import { Reveal, RevealGroup, RevealItem, SpotlightSurface } from "@/components/ui/motion";
 import {
   LeverContributionChart,
   SpendComparisonChart,
@@ -369,8 +369,8 @@ export function ResultsDashboard({
       ) : null}
 
       {/* 5 Headline Financial KPI Displays — clean hairline strip */}
-      <Reveal>
-        <div className="grid divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+      <RevealGroup className="grid divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+        <RevealItem index={0} staggerMs={55} offsetY={20}>
           <MetricDisplay
             label="Current Monthly Spend"
             value={formatCurrencyAmount(report.currentMonthlyUsd, currency, 2)}
@@ -381,6 +381,8 @@ export function ResultsDashboard({
             caption="Est. unoptimized baseline"
             tone="default"
           />
+        </RevealItem>
+        <RevealItem index={1} staggerMs={55} offsetY={20}>
           <MetricDisplay
             label="Optimized Monthly Spend"
             value={formatCurrencyAmount(report.optimizedMonthlyUsd, currency, 2)}
@@ -391,6 +393,8 @@ export function ResultsDashboard({
             caption="Core levers applied"
             tone="accent"
           />
+        </RevealItem>
+        <RevealItem index={2} staggerMs={55} offsetY={20}>
           <MetricDisplay
             label="Monthly Savings"
             value={formatCurrencyAmount(report.monthlySavingsUsd, currency, 2)}
@@ -401,6 +405,8 @@ export function ResultsDashboard({
             caption="Est. net monthly reduction"
             tone="positive"
           />
+        </RevealItem>
+        <RevealItem index={3} staggerMs={55} offsetY={20}>
           <MetricDisplay
             label="Annual Savings"
             value={formatCurrencyAmount(report.annualSavingsUsd, currency, 0)}
@@ -411,6 +417,8 @@ export function ResultsDashboard({
             caption="12-month projection"
             tone="dark"
           />
+        </RevealItem>
+        <RevealItem index={4} staggerMs={55} offsetY={20}>
           <MetricDisplay
             label="Savings Percentage"
             value={`${report.savingsPercentage}%`}
@@ -421,11 +429,12 @@ export function ResultsDashboard({
             caption="Share of baseline spend"
             tone="accent"
           />
-        </div>
-      </Reveal>
+        </RevealItem>
+      </RevealGroup>
 
       {/* Unit Economics, Token Consumption & Lever Impact Matrix */}
-      <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
+      <Reveal delayMs={60}>
+        <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
         <div className="border-b border-[var(--border-subtle)] px-5 py-2.5">
           <p className="text-[12px] font-medium text-[var(--text-muted)]">
             Unit economics &amp; token volume
@@ -492,7 +501,8 @@ export function ResultsDashboard({
             </p>
           </div>
         </div>
-      </div>
+        </div>
+      </Reveal>
 
       {/* Savings Threshold Guidance */}
       {report.savingsBand === "high" ? (
@@ -571,7 +581,8 @@ export function ResultsDashboard({
       ) : null}
 
       {/* Interactive Visualizations with Chart & Strategy Views */}
-      <Tabs defaultValue="both" className="space-y-4">
+      <Reveal>
+        <Tabs defaultValue="both" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
@@ -725,23 +736,30 @@ export function ResultsDashboard({
           </TabsContent>
         ) : null}
       </Tabs>
+      </Reveal>
 
       {/* Workload Breakdown & Filterable Model Comparison Matrix */}
-      <WorkloadBreakdownSection
-        lines={report.lines}
-        inputLines={report.inputLines}
-        currency={currency}
-      />
+      <Reveal>
+        <WorkloadBreakdownSection
+          lines={report.lines}
+          inputLines={report.inputLines}
+          currency={currency}
+        />
+      </Reveal>
 
       {/* Expandable Assumptions, Provenance & Stage Waterfall */}
-      <AssumptionsConfidencePanel report={report} />
+      <Reveal>
+        <AssumptionsConfidencePanel report={report} />
+      </Reveal>
 
       {/* Lead Capture (Private view only — never rendered on public /report/[id]) */}
       {mode === "private" ? (
-        <LeadCaptureCard
-          reportPublicId={report.publicId}
-          savingsBand={report.savingsBand}
-        />
+        <Reveal>
+          <LeadCaptureCard
+            reportPublicId={report.publicId}
+            savingsBand={report.savingsBand}
+          />
+        </Reveal>
       ) : null}
     </div>
   );

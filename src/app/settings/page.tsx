@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { getIntegrationStatus } from "@/config/env";
 import { PersonalGeminiKeyPanel } from "@/components/settings/personal-gemini-key-panel";
 import { Button } from "@/components/ui/button";
+import { Reveal } from "@/components/ui/motion";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +29,15 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <PersonalGeminiKeyPanel
-        sharedAiConfigured={geminiConfigured}
-        dailyBudgetUsd={dailyBudgetUsd}
-      />
+      <Reveal>
+        <PersonalGeminiKeyPanel
+          sharedAiConfigured={geminiConfigured}
+          dailyBudgetUsd={dailyBudgetUsd}
+        />
+      </Reveal>
 
-      <section className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
+      <Reveal delayMs={70}>
+        <section className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
         <div className="p-5 sm:p-6">
           <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
             Anonymous access by design
@@ -70,7 +74,8 @@ export default function SettingsPage() {
             </Button>
           </div>
         </div>
-      </section>
+        </section>
+      </Reveal>
     </div>
   );
 }

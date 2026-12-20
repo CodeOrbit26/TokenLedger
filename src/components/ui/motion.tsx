@@ -10,68 +10,185 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const DEFAULT_REVEAL_OFFSET_PX = 24;
+const DEFAULT_REVEAL_DURATION_MS = 540;
+const DEFAULT_STAGGER_MS = 65;
+const DEFAULT_MAX_STAGGER_MS = 360;
+
+interface ScrollRevealOptions {
+  /** Fraction of element visible before revealing (0–1). */
+  threshold?: number;
+  /** Observer rootMargin to trigger gently right as elements clear the fold. */
+  rootMargin?: string;
+}
+
 /**
- * Scroll-entrance reveal wrapper using IntersectionObserver.
- * Keeps content immediately visible in print/reduced-motion and glides in smoothly on scroll.
+ * Reusable one-shot IntersectionObserver hook for subtle scroll-triggered reveals.
+ * Stamps `data-reveal-hydrated` on <html> so the layout progressive-enhancement
+ * failsafe knows React mounted. Never attaches scroll event listeners.
  */
-export function Reveal({
-  children,
-  delayMs = 0,
-  className,
-}: {
-  children: React.ReactNode;
-  delayMs?: number;
-  className?: string;
-}) {
-  const ref = React.useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = React.useState(false);
+export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(
+  options?: ScrollRevealOptions,
+): { ref: React.RefObject<T | null>; isVisible: boolean } {
+  const threshold = options?.threshold ?? 0.08;
+  const rootMargin = options?.rootMargin ?? "0px 0px -24px 0px";
+  const ref = React.useRef<T | null>(null);
+  const [isVisible, setIsVisible] = React.useState(false);
 
   React.useEffect(() => {
+    document.documentElement.setAttribute("data-reveal-hydrated", "1");
+
     const el = ref.current;
-    if (!el || visible) return;
+    if (!el || isVisible) return;
+
+    const revealNow = () => {
+      setIsVisible(true);
+    };
 
     if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
-      const id = requestAnimationFrame(() => setVisible(true));
+      const id = requestAnimationFrame(revealNow);
       return () => cancelAnimationFrame(id);
     }
 
+    // Immediately reveal elements already in or above the viewport on load/navigation.
     const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight + 120) {
-      const id = requestAnimationFrame(() => setVisible(true));
+    if (rect.top < window.innerHeight * 0.96) {
+      const id = requestAnimationFrame(revealNow);
       return () => cancelAnimationFrame(id);
     }
+
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        revealNow();
+      }
+    };
+    mq?.addEventListener("change", onMotionChange);
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setVisible(true);
+            revealNow();
             observer.disconnect();
             break;
           }
         }
       },
-      { threshold: 0.05, rootMargin: "0px 0px 80px 0px" },
+      { threshold, rootMargin },
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [visible]);
+    return () => {
+      observer.disconnect();
+      mq?.removeEventListener("change", onMotionChange);
+    };
+  }, [isVisible, threshold, rootMargin]);
+
+  return { ref, isVisible };
+}
+
+/**
+ * Scroll-entrance reveal wrapper using IntersectionObserver.
+ * Stays visible if JavaScript fails, in print, and under `prefers-reduced-motion`.
+ */
+export function Reveal({
+  children,
+  delayMs = 0,
+  offsetY = DEFAULT_REVEAL_OFFSET_PX,
+  durationMs = DEFAULT_REVEAL_DURATION_MS,
+  className,
+}: {
+  children: React.ReactNode;
+  delayMs?: number;
+  offsetY?: number;
+  durationMs?: number;
+  className?: string;
+}) {
+  const { ref, isVisible } = useScrollReveal<HTMLDivElement>();
+
+  const style = {
+    "--reveal-y": `${offsetY}px`,
+    "--reveal-duration": `${durationMs}ms`,
+    ...(delayMs > 0 ? { "--reveal-delay": `${delayMs}ms` } : {}),
+  } as React.CSSProperties;
 
   return (
     <div
       ref={ref}
-      style={
-        delayMs > 0 && visible ? { transitionDelay: `${delayMs}ms` } : undefined
-      }
-      className={cn(
-        "transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform]",
-        visible
-          ? "translate-y-0 opacity-100"
-          : "translate-y-4 opacity-0 print:translate-y-0 print:opacity-100",
-        className,
-      )}
+      data-reveal={isVisible ? "visible" : "hidden"}
+      style={style}
+      className={cn("tl-reveal", className)}
     >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Coordinates a staggered scroll-triggered entrance across child `RevealItem`
+ * elements using a single IntersectionObserver on the group container.
+ */
+export function RevealGroup({
+  children,
+  className,
+  threshold,
+  rootMargin,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  threshold?: number;
+  rootMargin?: string;
+}) {
+  const { ref, isVisible } = useScrollReveal<HTMLDivElement>({
+    threshold,
+    rootMargin,
+  });
+
+  return (
+    <div
+      ref={ref}
+      data-reveal-group={isVisible ? "visible" : "hidden"}
+      className={className}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Staggered child element coordinated by an ancestor `RevealGroup`.
+ */
+export function RevealItem({
+  children,
+  index = 0,
+  staggerMs = DEFAULT_STAGGER_MS,
+  maxDelayMs = DEFAULT_MAX_STAGGER_MS,
+  delayMs,
+  offsetY = DEFAULT_REVEAL_OFFSET_PX,
+  durationMs = DEFAULT_REVEAL_DURATION_MS,
+  className,
+}: {
+  children: React.ReactNode;
+  index?: number;
+  staggerMs?: number;
+  maxDelayMs?: number;
+  delayMs?: number;
+  offsetY?: number;
+  durationMs?: number;
+  className?: string;
+}) {
+  const computedDelay =
+    delayMs !== undefined ? delayMs : Math.min(maxDelayMs, Math.max(0, index * staggerMs));
+
+  const style = {
+    "--reveal-y": `${offsetY}px`,
+    "--reveal-duration": `${durationMs}ms`,
+    "--reveal-delay": `${computedDelay}ms`,
+  } as React.CSSProperties;
+
+  return (
+    <div style={style} className={cn("tl-reveal-item", className)}>
       {children}
     </div>
   );
