@@ -2,9 +2,18 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { PRICING_SNAPSHOT_ID, PRICING_VERSION } from "@/lib/catalog/pricing";
-import { getSupabaseServerClient } from "@/lib/db/supabase-server";
+import {
+  getSupabaseServerClient,
+  getSupabaseServerClientResult,
+} from "@/lib/db/supabase-server";
 import { generateOptimizationReport } from "@/lib/engine/optimization-engine";
-import { ForbiddenError, GoneError, NotFoundError } from "@/lib/errors";
+import {
+  ExternalServiceError,
+  ForbiddenError,
+  GoneError,
+  NotFoundError,
+} from "@/lib/errors";
+import { logEvent } from "@/lib/logger";
 import {
   DEMO_REPORT_ID,
   DEMO_SUPPORT_SAAS_SUBMISSION,
@@ -145,9 +154,13 @@ export async function createAndPersistReport(
       .single();
 
     if (workloadError || !workloadRow) {
-      throw new Error(
-        `Failed to insert workload: ${workloadError?.message ?? "unknown"}`,
-      );
+      logEvent("error", "report_db_insert_failed", {
+        stage: "workloads",
+        errorCode: workloadError?.code ?? null,
+        errorMessage: workloadError?.message ?? "missing_row",
+        hint: workloadError?.hint ?? null,
+      });
+      throw new ExternalServiceError("Failed to save workload to database.");
     }
 
     const { error: linesError } = await supabase.from("workload_lines").insert(
@@ -169,7 +182,15 @@ export async function createAndPersistReport(
     );
 
     if (linesError) {
-      throw new Error(`Failed to insert workload lines: ${linesError.message}`);
+      logEvent("error", "report_db_insert_failed", {
+        stage: "workload_lines",
+        errorCode: linesError.code ?? null,
+        errorMessage: linesError.message,
+        hint: linesError.hint ?? null,
+      });
+      throw new ExternalServiceError(
+        "Failed to save workload lines to database.",
+      );
     }
 
     const { data: reportRow, error: reportError } = await supabase
@@ -214,9 +235,13 @@ export async function createAndPersistReport(
       .single();
 
     if (reportError || !reportRow) {
-      throw new Error(
-        `Failed to insert report: ${reportError?.message ?? "unknown"}`,
-      );
+      logEvent("error", "report_db_insert_failed", {
+        stage: "reports",
+        errorCode: reportError?.code ?? null,
+        errorMessage: reportError?.message ?? "missing_row",
+        hint: reportError?.hint ?? null,
+      });
+      throw new ExternalServiceError("Failed to save report to database.");
     }
 
     await supabase.from("report_events").insert({
@@ -270,13 +295,12 @@ export async function getReportWithShareMetaByPublicId(publicId: string): Promis
   shareMeta: ReportShareMeta;
 }> {
   if (publicId === DEMO_REPORT_ID) {
+    const { client: supabase } = getSupabaseServerClientResult();
     return {
       report: generateOptimizationReport({
         publicId: DEMO_REPORT_ID,
         submission: DEMO_SUPPORT_SAAS_SUBMISSION,
-        storageBackend: getSupabaseServerClient()
-          ? "supabase"
-          : "local_dev_fallback",
+        storageBackend: supabase ? "supabase" : "local_dev_fallback",
         createdAt: "2026-12-16T12:00:00.000Z",
       }),
       shareMeta: {
@@ -300,7 +324,22 @@ export async function getReportWithShareMetaByPublicId(publicId: string): Promis
       .eq("public_id", publicId)
       .single();
 
-    if (error || !data) {
+    if (error) {
+      if (error.code === "PGRST116") {
+        throw new NotFoundError(`Report "${publicId}" was not found.`);
+      }
+      logEvent("error", "report_db_fetch_failed", {
+        operation: "get_report_with_share_meta",
+        publicId,
+        errorCode: error.code ?? null,
+        errorMessage: error.message,
+        hint: error.hint ?? null,
+      });
+      throw new ExternalServiceError(
+        "Unable to retrieve report from database.",
+      );
+    }
+    if (!data) {
       throw new NotFoundError(`Report "${publicId}" was not found.`);
     }
 

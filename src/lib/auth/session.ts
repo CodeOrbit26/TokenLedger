@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
 import { getServerEnv } from "@/config/env";
-import { getSupabaseServerClient } from "@/lib/db/supabase-server";
+import {
+  diagnoseSupabaseUrl,
+  getSupabaseServerClientResult,
+} from "@/lib/db/supabase-server";
 
 export interface AuthenticatedUser {
   readonly userId: string;
@@ -10,7 +13,7 @@ export interface AuthenticatedUser {
 
 /**
  * Verifies a Supabase Auth access token strictly server-side via Supabase GoTrue (`getUser`).
- * Returns null if unauthenticated or if Supabase Auth is not configured.
+ * Returns null if unauthenticated or if Supabase Auth is not configured / misconfigured.
  */
 export async function getAuthenticatedUser(
   request: NextRequest,
@@ -23,13 +26,21 @@ export async function getAuthenticatedUser(
   if (!bearer) return null;
 
   const env = getServerEnv();
-  const client =
-    getSupabaseServerClient() ??
-    (env.SUPABASE_URL && env.SUPABASE_ANON_KEY
-      ? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        })
-      : null);
+  const { client: serviceClient } = getSupabaseServerClientResult();
+  let client = serviceClient;
+
+  if (!client && env.SUPABASE_URL && env.SUPABASE_ANON_KEY) {
+    if (diagnoseSupabaseUrl(env.SUPABASE_URL) !== null) {
+      return null;
+    }
+    try {
+      client = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+    } catch {
+      return null;
+    }
+  }
 
   if (!client) return null;
 
