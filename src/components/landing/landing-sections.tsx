@@ -94,11 +94,9 @@ const MARQUEE_PROVIDERS = [
 export function HeroSection({
   providerCount,
   modelCount,
-  snapshotDate,
 }: {
   providerCount: number;
   modelCount: number;
-  snapshotDate: string;
 }) {
   return (
     <section className="relative overflow-hidden pt-16 pb-12 sm:pt-24 sm:pb-16">
@@ -143,7 +141,6 @@ export function HeroSection({
           </div>
 
           <div className="hero-stagger-4 mt-8 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11.5px] text-[var(--text-subtle)]">
-            <span>Verified {snapshotDate}</span>
             <span>{providerCount} providers</span>
             <span>{modelCount} models</span>
             <span>No account required</span>

@@ -65,7 +65,6 @@ export default function HomePage() {
       <HeroSection
         providerCount={PRICING_PROVIDERS.length}
         modelCount={MODEL_CATALOGUE.length}
-        snapshotDate={PRICING_SNAPSHOT_DATE}
       />
       <QuickRateCalculator
         models={calculatorModels}
