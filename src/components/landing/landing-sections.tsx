@@ -70,7 +70,7 @@ const FAQ_ITEMS = [
   {
     question: "Where is AI used inside the application?",
     answer:
-      "Only in the optional plain-English description parser when OPENAI_API_KEY is configured server-side. The cost calculation engine is 100% deterministic TypeScript with no LLM calls.",
+      "Only in the optional plain-English description parser when GEMINI_API_KEY is configured server-side. The cost calculation engine is 100% deterministic TypeScript with no LLM calls.",
   },
   {
     question: "What is visible on shared report links?",

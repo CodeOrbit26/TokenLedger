@@ -70,8 +70,8 @@ npm run test:e2e
 | `NEXT_PUBLIC_PRODUCT_TITLE` | Public | No | Configurable subtitle (default `LLM Cost Optimizer`) |
 | `NEXT_PUBLIC_BRAND_OWNER` | Public | No | Configurable owner brand (default `Meterline`) |
 | `NEXT_PUBLIC_APP_URL` | Public | Yes (Prod) | Canonical base URL for Open Graph metadata and transactional email links |
-| `OPENAI_API_KEY` | Server | Optional | Enables plain-English workload extraction (`gpt-4o-mini`); app falls back to manual mode if absent |
-| `OPENAI_INTAKE_MODEL` | Server | No | Overrides default OpenAI intake model (`gpt-4o-mini`) |
+| `GEMINI_API_KEY` | Server | Optional | Enables plain-English workload extraction (`gemini-2.5-flash`); app falls back to manual mode if absent |
+| `GEMINI_INTAKE_MODEL` | Server | No | Overrides default Gemini intake model (`gemini-2.5-flash`) |
 | `AI_DAILY_BUDGET_USD` | Server | No | UTC daily spend cap across all AI intake calls (capped at `5.00`) |
 | `SUPABASE_URL` | Server | Yes (Prod) | Supabase project URL for persistent report/lead storage |
 | `SUPABASE_ANON_KEY` | Server | Optional | Supabase anonymous key |
@@ -85,7 +85,7 @@ When Supabase credentials are omitted locally, reports persist atomically to `.l
 
 ## Five Implementation Trade-Offs
 
-1. **Strict Separation of Probabilistic AI vs. Deterministic Cost Arithmetic:** Only `POST /api/intake/parse` calls an LLM (`gpt-4o-mini`), returning strict Zod-validated JSON with explicit/inferred/missing provenance while leaving unmentioned token counts `null`. All financial math runs purely in TypeScript so outputs are 100% deterministic and reproducible.
+1. **Strict Separation of Probabilistic AI vs. Deterministic Cost Arithmetic:** Only `POST /api/intake/parse` calls an LLM (`gemini-2.5-flash`), returning strict Zod-validated JSON with explicit/inferred/missing provenance while leaving unmentioned token counts `null`. All financial math runs purely in TypeScript so outputs are 100% deterministic and reproducible.
 2. **Sequential Non-Double-Counting Pipeline vs. Multiplicative Discount Stacking:** Instead of summing headline percentages (`75% downgrade + 50% batch`), TokenLedger executes a stateful cascade (`Current -> Downgrade -> Prompt Caching -> Batch API -> Complexity Routing -> Meterline 20%`). Total core savings are mathematically conserved (`sum(levers) === current - optimized`) at the cost of showing smaller headline numbers than inflated marketing calculators.
 3. **Shard-Per-Report Atomic Dev Store vs. Single JSON File:** Parallel Playwright workers hit a classic read-modify-write race condition on a single `.local-data/store.json`. Sharding reports into individual `.local-data/reports/<id>.json` files via temp-file + rename fixed concurrency races without requiring local SQLite/Docker overhead.
 4. **In-Memory Security Limiters for MVP vs. Distributed Redis Store:** The sliding-window IP rate limiter and `$5.00/day` budget counter work cleanly inside a single server process (`NEXT` dev/single container) with zero external infrastructure dependencies, though multi-region serverless scale (`10k reports/day`) will need Upstash Redis (documented in `ARCHITECTURE.md`).

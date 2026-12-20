@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default function AnalyzePage() {
-  const { openaiConfigured } = getIntegrationStatus();
+  const { geminiConfigured } = getIntegrationStatus();
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -24,7 +24,7 @@ export default function AnalyzePage() {
         </p>
       </div>
 
-      <WorkloadWorkbench aiIntakeConfigured={openaiConfigured} />
+      <WorkloadWorkbench aiIntakeConfigured={geminiConfigured} />
     </div>
   );
 }

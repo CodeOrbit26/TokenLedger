@@ -22,7 +22,7 @@ Configure these environment variables inside Vercel Project Settings (keep secre
 | `SUPABASE_SERVICE_ROLE_KEY` | Server Secret | **Yes** | Strictly server-side DB persistence, admin deletion, rate-limit RPCs |
 | `ENCRYPTION_SECRET` | Server Secret | **Yes** | 32+ random characters (`openssl rand -hex 32`) for AES-256-GCM credential vault |
 | `CRON_SECRET` | Server Secret | **Yes** | Bearer token automatically sent by Vercel Cron to `/api/pricing/refresh` |
-| `OPENAI_API_KEY` | Server Secret | Optional | Powers Step 1 Plain-English parser (`gpt-4o-mini`). Manual & CSV modes work without it. |
+| `GEMINI_API_KEY` | Server Secret | Optional | Powers Step 1 Plain-English parser (`gemini-2.5-flash`). Manual & CSV modes work without it. |
 | `AI_DAILY_BUDGET_USD` | Server Config | Recommended | Max `5.00` (enforced atomically in Postgres `reserve_ai_daily_spend`) |
 | `RESEND_API_KEY` | Server Secret | Optional | Enables report summary emails on lead capture |
 | `RESEND_FROM_EMAIL` | Server Config | Optional | Must use a DNS-verified domain (replace `reports@example.com`) |

@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { getServerEnv } from "@/config/env";
 import { MODEL_CATALOGUE, resolveCanonicalModelSlug } from "@/lib/catalog/models";
 import { logEvent } from "@/lib/logger";
@@ -15,6 +15,112 @@ import {
 
 export const INTAKE_TIMEOUT_MS = 8000;
 export const INTAKE_MAX_RETRIES = 1;
+export const DEFAULT_GEMINI_INTAKE_MODEL = "gemini-2.5-flash";
+
+// Official Gemini 2.5 Flash pay-as-you-go rates (USD per 1M tokens)
+const GEMINI_INPUT_RATE_PER_1M_USD = 0.3;
+const GEMINI_OUTPUT_RATE_PER_1M_USD = 2.5;
+
+const PROVENANCE_ENUM = ["explicit", "inferred", "missing"];
+
+const PROVENANCE_FIELD_SCHEMA: Schema = {
+  type: Type.STRING,
+  enum: PROVENANCE_ENUM,
+};
+
+export const INTAKE_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    lines: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING },
+          provider: {
+            type: Type.STRING,
+            nullable: true,
+            enum: [
+              "openai",
+              "anthropic",
+              "google",
+              "aws_bedrock",
+              "mistral",
+              "deepseek",
+              "groq",
+              "together_ai",
+              "fireworks_ai",
+            ],
+          },
+          modelSlug: { type: Type.STRING, nullable: true },
+          monthlyRequests: { type: Type.INTEGER, nullable: true },
+          avgInputTokens: { type: Type.INTEGER, nullable: true },
+          avgOutputTokens: { type: Type.INTEGER, nullable: true },
+          taskType: {
+            type: Type.STRING,
+            enum: [
+              "chat",
+              "classification_extraction",
+              "summarisation",
+              "code_generation",
+              "rag_qa",
+              "agentic_multi_step",
+            ],
+          },
+          qualityRequirement: {
+            type: Type.STRING,
+            nullable: true,
+            enum: ["must_stay_frontier", "good_enough", "cheapest_that_works"],
+          },
+          repeatedPrefixShare: { type: Type.NUMBER, nullable: true },
+          batchEligibleShare: { type: Type.NUMBER, nullable: true },
+          fieldProvenance: {
+            type: Type.OBJECT,
+            properties: {
+              label: PROVENANCE_FIELD_SCHEMA,
+              provider: PROVENANCE_FIELD_SCHEMA,
+              modelSlug: PROVENANCE_FIELD_SCHEMA,
+              monthlyRequests: PROVENANCE_FIELD_SCHEMA,
+              avgInputTokens: PROVENANCE_FIELD_SCHEMA,
+              avgOutputTokens: PROVENANCE_FIELD_SCHEMA,
+              taskType: PROVENANCE_FIELD_SCHEMA,
+              qualityRequirement: PROVENANCE_FIELD_SCHEMA,
+              repeatedPrefixShare: PROVENANCE_FIELD_SCHEMA,
+              batchEligibleShare: PROVENANCE_FIELD_SCHEMA,
+            },
+            required: [
+              "label",
+              "provider",
+              "modelSlug",
+              "monthlyRequests",
+              "avgInputTokens",
+              "avgOutputTokens",
+              "taskType",
+              "qualityRequirement",
+              "repeatedPrefixShare",
+              "batchEligibleShare",
+            ],
+          },
+        },
+        required: [
+          "label",
+          "provider",
+          "modelSlug",
+          "monthlyRequests",
+          "avgInputTokens",
+          "avgOutputTokens",
+          "taskType",
+          "qualityRequirement",
+          "repeatedPrefixShare",
+          "batchEligibleShare",
+          "fieldProvenance",
+        ],
+      },
+    },
+    notes: { type: Type.STRING },
+  },
+  required: ["lines", "notes"],
+};
 
 export const INTAKE_SYSTEM_PROMPT = `You are a precise infrastructure workload parser for an LLM cost-analysis tool.
 Convert the user's plain-English description of their AI product or API usage into a strict JSON object matching this exact schema:
@@ -103,28 +209,44 @@ export interface IntakeClientAdapter {
   }): Promise<IntakeCompletionResponse>;
 }
 
-function createOpenAiAdapter(apiKey: string): IntakeClientAdapter {
-  const client = new OpenAI({ apiKey, maxRetries: 0 });
+function sanitizeProviderError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+}
+
+export function createGeminiAdapter(apiKey: string): IntakeClientAdapter {
+  const ai = new GoogleGenAI({ apiKey });
   return {
     async complete({ model, systemPrompt, userPrompt, signal }) {
-      const completion = await client.chat.completions.create(
-        {
-          model,
+      const response = await ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
           temperature: 0.1,
-          max_tokens: 900,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
+          maxOutputTokens: 1000,
+          responseMimeType: "application/json",
+          responseSchema: INTAKE_RESPONSE_SCHEMA,
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
+          abortSignal: signal,
         },
-        { signal },
-      );
+      });
+
+      const usage = response.usageMetadata;
+      const completionTokens =
+        usage?.candidatesTokenCount !== undefined ||
+        usage?.thoughtsTokenCount !== undefined
+          ? (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0)
+          : undefined;
 
       return {
-        content: completion.choices[0]?.message?.content ?? null,
-        promptTokens: completion.usage?.prompt_tokens,
-        completionTokens: completion.usage?.completion_tokens,
+        content: response.text ?? null,
+        promptTokens: usage?.promptTokenCount,
+        completionTokens,
       };
     },
   };
@@ -224,7 +346,7 @@ export async function parsePlainEnglishWorkload(
   },
 ): Promise<IntakeParseResult> {
   const env = getServerEnv();
-  if (!options?.adapter && !env.OPENAI_API_KEY) {
+  if (!options?.adapter && !env.GEMINI_API_KEY) {
     return {
       ok: false,
       fallbackReason: "AI_DISABLED",
@@ -234,7 +356,7 @@ export async function parsePlainEnglishWorkload(
     };
   }
 
-  const adapter = options?.adapter ?? createOpenAiAdapter(env.OPENAI_API_KEY);
+  const adapter = options?.adapter ?? createGeminiAdapter(env.GEMINI_API_KEY);
   const timeoutMs = options?.timeoutMs ?? INTAKE_TIMEOUT_MS;
   const maxRetries = Math.min(2, Math.max(0, options?.maxRetries ?? INTAKE_MAX_RETRIES));
 
@@ -257,16 +379,17 @@ export async function parsePlainEnglishWorkload(
 
     try {
       const response = await adapter.complete({
-        model: env.OPENAI_INTAKE_MODEL,
+        model: env.GEMINI_INTAKE_MODEL,
         systemPrompt: INTAKE_SYSTEM_PROMPT,
         userPrompt: description,
         signal: AbortSignal.timeout(timeoutMs),
       });
 
-      const inputTokens = response.promptTokens ?? 550;
-      const outputTokens = response.completionTokens ?? 400;
+      const inputTokens = response.promptTokens ?? 800;
+      const outputTokens = response.completionTokens ?? 450;
       const actualCostUsd =
-        (inputTokens / 1_000_000) * 0.15 + (outputTokens / 1_000_000) * 0.6;
+        (inputTokens / 1_000_000) * GEMINI_INPUT_RATE_PER_1M_USD +
+        (outputTokens / 1_000_000) * GEMINI_OUTPUT_RATE_PER_1M_USD;
       reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, actualCostUsd);
 
       if (!response.content) {
@@ -320,14 +443,14 @@ export async function parsePlainEnglishWorkload(
       if (attempts <= maxRetries && isRetryableProviderError(error)) {
         logEvent("warn", "ai_intake_retrying", {
           attempt: attempts,
-          error: error instanceof Error ? error.message : String(error),
+          error: sanitizeProviderError(error),
         });
         continue;
       }
 
       logEvent("warn", "ai_intake_fallback", {
         attempts,
-        error: error instanceof Error ? error.message : String(error),
+        error: sanitizeProviderError(error),
       });
 
       return {

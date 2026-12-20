@@ -137,7 +137,7 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
       .click();
     await expect(page.getByText(/Manual workload entry ready/i)).toBeVisible();
 
-    // Verify honest AI status notice appears when OPENAI_API_KEY is unset
+    // Verify honest AI status notice appears when GEMINI_API_KEY is unset
     await expect(
       page.getByText(/Live AI extraction is unavailable/i),
     ).toBeVisible();

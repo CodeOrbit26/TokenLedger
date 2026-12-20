@@ -78,7 +78,7 @@ export function PlainEnglishIntakePanel({
           <p className="rounded-xs border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-muted)]">
             Live AI extraction is unavailable in this environment (
             <span className="font-mono text-[var(--text-secondary)]">
-              OPENAI_API_KEY
+              GEMINI_API_KEY
             </span>{" "}
             not configured on server). Example prompts, CSV/JSON/billing import, and manual entry remain available below.
           </p>

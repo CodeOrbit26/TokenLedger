@@ -42,7 +42,7 @@ flowchart LR
 
   API --> Core
   R_Reports -->|"Service Role"| DB[("Supabase PostgreSQL\n(RLS + Atomic RPCs + Append-Only Pricing)")]
-  R_Intake --> OpenAI["OpenAI API (gpt-4o-mini JSON extraction)"]
+  R_Intake --> Gemini["Google Gemini API (gemini-2.5-flash JSON extraction)"]
   R_Reports -->|"Optional transactional summary"| Resend["Resend Email API"]
 ```
 

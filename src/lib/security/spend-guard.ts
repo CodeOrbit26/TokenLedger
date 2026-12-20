@@ -2,7 +2,7 @@ import { getServerEnv } from "@/config/env";
 import { getSupabaseServerClient } from "@/lib/db/supabase-server";
 import { BudgetExceededError } from "@/lib/errors";
 
-// Conservative per-request worst-case ceiling for gpt-4o-mini with 2k char input + 700 output tokens.
+// Conservative per-request worst-case ceiling for gemini-2.5-flash with 2k char input + 1k output tokens.
 export const WORST_CASE_INTAKE_COST_USD = 0.005;
 
 interface DailyLedger {

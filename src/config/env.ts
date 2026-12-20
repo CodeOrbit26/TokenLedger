@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const serverEnvSchema = z.object({
-  OPENAI_API_KEY: z.string().trim().optional().default(""),
-  OPENAI_INTAKE_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  GEMINI_API_KEY: z.string().trim().optional().default(""),
+  GEMINI_INTAKE_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
   AI_DAILY_BUDGET_USD: z.coerce.number().min(0.5).max(5).default(5.0),
   SUPABASE_URL: z.string().trim().optional().default(""),
   SUPABASE_ANON_KEY: z.string().trim().optional().default(""),
@@ -31,8 +31,8 @@ export function getServerEnv(): ServerEnv {
   }
   if (!cachedServerEnv) {
     cachedServerEnv = serverEnvSchema.parse({
-      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-      OPENAI_INTAKE_MODEL: process.env.OPENAI_INTAKE_MODEL || "gpt-4o-mini",
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_INTAKE_MODEL: process.env.GEMINI_INTAKE_MODEL || "gemini-2.5-flash",
       AI_DAILY_BUDGET_USD: process.env.AI_DAILY_BUDGET_USD || "5.00",
       SUPABASE_URL:
         process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -60,7 +60,7 @@ export function resetServerEnvCache(): void {
 export function getIntegrationStatus() {
   const env = getServerEnv();
   return {
-    openaiConfigured: Boolean(env.OPENAI_API_KEY),
+    geminiConfigured: Boolean(env.GEMINI_API_KEY),
     supabaseConfigured: Boolean(
       env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY,
     ),
