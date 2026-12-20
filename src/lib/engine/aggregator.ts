@@ -142,7 +142,9 @@ export function optimizeWorkloadLine(
   const calculatedAt =
     resolvedOptions.calculatedAt ?? new Date().toISOString();
 
-  const current = getModelWithPricing(line.modelSlug, registry);
+  const current = getModelWithPricing(line.modelSlug, registry, undefined, {
+    allowDeprecated: true,
+  });
   if (!current) {
     throw new ValidationError(
       `Pricing is unavailable or model slug "${line.modelSlug}" is inactive for workload line "${line.label}".`,
@@ -152,6 +154,9 @@ export function optimizeWorkloadLine(
   const baseline = calculateBaselineBreakdown(line, current);
   const currentMonthlyRaw = baseline.totalUsd;
   const warnings: string[] = [];
+  if (current.model.availability === "deprecated" && current.model.deprecationNotice) {
+    warnings.push(current.model.deprecationNotice);
+  }
   if (baseline.conditionWarning) {
     warnings.push(baseline.conditionWarning);
   }
@@ -215,28 +220,82 @@ export function optimizeWorkloadLine(
   );
 
   // Stage 3: Prompt Caching on selected target model
-  const cachingEval = evaluatePromptCachingLever(line, target);
-  if (cachingEval.warning) warnings.push(cachingEval.warning);
-  const afterCachingRaw = Math.max(
-    0,
-    afterTokenReductionRaw - cachingEval.savingsUsd,
-  );
+  const rawCachingEval = evaluatePromptCachingLever(line, target);
+  if (rawCachingEval.warning) warnings.push(rawCachingEval.warning);
 
   // Stage 4: Output Length Optimization (uses exact untouched output spend after input-only stages)
+  const previewAfterCaching = Math.max(
+    0,
+    afterTokenReductionRaw - rawCachingEval.savingsUsd,
+  );
   const outputOptEval = evaluateOutputOptimizationLever(
-    afterCachingRaw,
+    previewAfterCaching,
     target,
     line,
     targetBaselineBreakdown.outputCostUsd,
   );
-  const afterOutputOptRaw = Math.max(
-    0,
-    afterCachingRaw - outputOptEval.savingsUsd,
-  );
 
   // Stage 5: Batch API pricing on remaining post-output spend
-  const batchEval = evaluateBatchLever(afterOutputOptRaw, line, target);
-  if (batchEval.warning) warnings.push(batchEval.warning);
+  const previewAfterOutputOpt = Math.max(
+    0,
+    previewAfterCaching - outputOptEval.savingsUsd,
+  );
+  const rawBatchEval = evaluateBatchLever(previewAfterOutputOpt, line, target);
+  if (rawBatchEval.warning) warnings.push(rawBatchEval.warning);
+
+  // Enforce non-stacking rule for providers where caching & Batch are mutually exclusive (e.g. AWS Bedrock Nova).
+  let cachingEval = rawCachingEval;
+  let batchEval = rawBatchEval;
+  let adjustedOutputOptEval = outputOptEval;
+  if (
+    target.pricing.cacheIncompatibleWithBatch &&
+    rawCachingEval.savingsUsd > 0 &&
+    rawBatchEval.savingsUsd > 0
+  ) {
+    const batchOnlyAfterOutput = evaluateBatchLever(
+      Math.max(
+        0,
+        afterTokenReductionRaw -
+          evaluateOutputOptimizationLever(
+            afterTokenReductionRaw,
+            target,
+            line,
+            targetBaselineBreakdown.outputCostUsd,
+          ).savingsUsd,
+      ),
+      line,
+      target,
+    );
+    if (batchOnlyAfterOutput.savingsUsd >= rawCachingEval.savingsUsd) {
+      cachingEval = {
+        savingsUsd: 0,
+        warning: `${target.model.displayName} does not allow stacking prompt caching with async Batch Inference; applied the larger Batch discount and excluded caching to avoid double-counting.`,
+      };
+      adjustedOutputOptEval = evaluateOutputOptimizationLever(
+        afterTokenReductionRaw,
+        target,
+        line,
+        targetBaselineBreakdown.outputCostUsd,
+      );
+      batchEval = batchOnlyAfterOutput;
+      warnings.push(cachingEval.warning!);
+    } else {
+      batchEval = {
+        savingsUsd: 0,
+        warning: `${target.model.displayName} does not allow stacking prompt caching with async Batch Inference; applied the larger prompt caching savings and excluded Batch to avoid double-counting.`,
+      };
+      warnings.push(batchEval.warning!);
+    }
+  }
+
+  const afterCachingRaw = Math.max(
+    0,
+    afterTokenReductionRaw - cachingEval.savingsUsd,
+  );
+  const afterOutputOptRaw = Math.max(
+    0,
+    afterCachingRaw - adjustedOutputOptEval.savingsUsd,
+  );
   const afterBatchRaw = Math.max(0, afterOutputOptRaw - batchEval.savingsUsd);
 
   // Stage 6: Workload Distribution (off-peak schedule without double-counting batch)
@@ -344,7 +403,7 @@ export function optimizeWorkloadLine(
       strategyId: "output_length_optimization",
       title: "Output Length Control",
       independentSavingsUsd: roundUsd(soloOutputOpt),
-      combinedSavingsUsd: roundUsd(outputOptEval.savingsUsd),
+      combinedSavingsUsd: roundUsd(adjustedOutputOptEval.savingsUsd),
       remainingSpendAfterUsd: roundUsd(afterOutputOptRaw),
       applicable: (line.outputReductionShare ?? 0) > 0,
       confidence: (line.outputReductionShare ?? 0) > 0 ? "medium" : "low",
@@ -409,7 +468,7 @@ export function optimizeWorkloadLine(
   const modelDowngradeUsd = roundUsd(downgradeUsdRaw);
   const tokenReductionUsd = roundUsd(tokenRedEval.savingsUsd);
   const promptCachingUsd = roundUsd(cachingEval.savingsUsd);
-  const outputOptimizationUsd = roundUsd(outputOptEval.savingsUsd);
+  const outputOptimizationUsd = roundUsd(adjustedOutputOptEval.savingsUsd);
   const batchPricingUsd = roundUsd(batchEval.savingsUsd);
   const workloadDistributionUsd = roundUsd(distributionEval.savingsUsd);
   const routingUsd = roundUsd(routingEval.savingsUsd);

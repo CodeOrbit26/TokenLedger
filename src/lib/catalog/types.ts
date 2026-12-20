@@ -63,6 +63,8 @@ export interface PricingModel {
   /** Published throughput tokens/sec when verified; null when unverified. */
   readonly measuredThroughputTps: number | null;
   readonly notes: string;
+  readonly deprecationNotice?: string;
+  readonly shutdownDate?: string;
 }
 
 export interface RegionalMultiplierRule {
@@ -99,6 +101,10 @@ export interface PricingSnapshot {
   readonly offPeakScheduleNote?: string | null;
   readonly longContextThresholdTokens?: number;
   readonly longContextMultiplier?: number;
+  /** Optional output-only multiplier above threshold when different from input (e.g. OpenAI GPT-6: 2x in, 1.5x out). */
+  readonly longContextOutputMultiplier?: number;
+  /** True when provider prohibits combining prompt caching and async batch inference (e.g. AWS Bedrock Nova). */
+  readonly cacheIncompatibleWithBatch?: boolean;
   readonly regionalMultipliers?: Readonly<Partial<Record<InferenceRegion, RegionalMultiplierRule>>>;
   readonly pricingConditions: string;
   readonly effectiveDate: string;

@@ -197,7 +197,7 @@ describe("Phase 8 & 10 — Security, Encryption, Server Recalculation & Share Re
       database: { configured: boolean };
     };
     expect(payload.ok).toBe(true);
-    expect(payload.pricingSnapshotId).toBe("snap_2026_12_19_v1");
+    expect(payload.pricingSnapshotId).toBe("snap_2026_12_20_v1");
     expect(sha256Hex("abc")).toHaveLength(64);
   });
 
@@ -205,7 +205,7 @@ describe("Phase 8 & 10 — Security, Encryption, Server Recalculation & Share Re
     const res = await getCatalog(new Request("http://localhost:3000/api/pricing/catalog"));
     expect(res.status).toBe(200);
     const etag = res.headers.get("etag");
-    expect(etag).toContain("snap_2026_12_19_v1");
+    expect(etag).toContain("snap_2026_12_20_v1");
     expect(res.headers.get("cache-control")).toContain("stale-while-revalidate=86400");
 
     const notModified = await getCatalog(

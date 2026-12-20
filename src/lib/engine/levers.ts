@@ -104,7 +104,7 @@ export function evaluatePromptCachingLever(
 
   const rates = resolveEffectiveRates(
     target.pricing,
-    line.avgInputTokens,
+    effectiveInputTokens,
     target.model.displayName,
     { region: line.region },
   );

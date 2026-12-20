@@ -1,7 +1,7 @@
 import type { PricingProvider, PricingSource } from "@/lib/catalog/types";
 
-export const PRICING_VERIFIED_TIMESTAMP = "2026-12-19T06:00:00Z";
-export const PRICING_EFFECTIVE_DATE = "2026-12-19";
+export const PRICING_VERIFIED_TIMESTAMP = "2026-12-20T13:30:00Z";
+export const PRICING_EFFECTIVE_DATE = "2026-12-20";
 
 export const PRICING_PROVIDERS: readonly PricingProvider[] = [
   {
@@ -11,7 +11,7 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
     summary:
       "Frontier reasoning (GPT-6.3 Astra), everyday workhorse (GPT-6.2 Sol / 6.1 Terra), and high-volume compact endpoints.",
     billingStructureNote:
-      "Automatic prompt caching (>=1,024 tokens, 5–10m inactivity TTL), 50% asynchronous 24h Batch API, ~10% US data residency premium.",
+      "Automatic prompt caching (>=1,024 tokens, 30m default TTL at 1.25x write / 2.5x for 12h TTL), 50% asynchronous 24h Batch API, >272K context triggers 2x input & 1.5x output on GPT-6, ~10% US data residency premium. Legacy GPT-4o / GPT-4.1 shut down Jan 14, 2027.",
     officialPricingUrl: "https://openai.com/api/pricing/",
     supportsPromptCaching: true,
     supportsBatchApi: true,
@@ -56,7 +56,7 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
     summary:
       "Fully managed AWS inference hosting Amazon Nova (Premier, Pro, Lite, Micro) and Llama 3.3 inside AWS VPC boundaries.",
     billingStructureNote:
-      "50% asynchronous S3 Batch Inference and ~75% cache-read discount on Amazon Nova; Mumbai (ap-south-1) relies on Cross-Region Inference Profiles or specific regional enablement.",
+      "50% asynchronous S3 Batch Inference (including Meta Llama 3.3 70B); Amazon Nova prompt caching gives 90% cache-read discount (zero write surcharge, min 1,000 / max 20,000 tokens, 5m TTL, incompatible with Batch). Mumbai (ap-south-1) uses Cross-Region Inference Profiles.",
     officialPricingUrl: "https://aws.amazon.com/bedrock/pricing/",
     supportsPromptCaching: true,
     supportsBatchApi: true,
@@ -71,7 +71,7 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
     summary:
       "European enterprise foundation models including updated Mistral Large 4 ($0.70/$2.10), Small 4, and edge Ministral 3B.",
     billingStructureNote:
-      "Ephemeral prefix cache cuts cached tokens to ~10%; Batch API offers 50% discounts; EU-pinned residency adds ~10%.",
+      "Prompt caching rate published for Mistral Large 4 ($0.07/1M read; Small 4 and Ministral 3 cached rates unlisted and conservatively omitted); Batch API offers 50% discounts; EU-pinned residency adds ~10%.",
     officialPricingUrl: "https://mistral.ai/pricing",
     supportsPromptCaching: true,
     supportsBatchApi: true,
@@ -116,7 +116,7 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
     summary:
       "Hosted open-weight Llama and DeepSeek endpoints supporting automatic best-effort prefix caching and 50% 24h JSONL Batch.",
     billingStructureNote:
-      "Batch API reduces standard serverless rates by up to 50% (up to 30B tokens/job within 24h); shared prefix cache is best-effort on select models.",
+      "Batch API (up to 24h JSONL) markets up to 50% off on explicitly discounted models only—verify per-model eligibility in Together dashboard; shared prefix cache is best-effort on select models.",
     officialPricingUrl: "https://www.together.ai/pricing",
     supportsPromptCaching: true,
     supportsBatchApi: true,
@@ -129,7 +129,7 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
     displayName: "Fireworks AI",
     shortTag: "Serverless, Cache & 50% Spot",
     summary:
-      "High-throughput OpenAI-compatible hosting for Kimi K3.1 Pro, GLM-5.3, DeepSeek V4.1 Flash, and MiniMax M3.1 Flash.",
+      "High-throughput OpenAI-compatible hosting for Kimi K3.1 Pro, GLM-5.3, DeepSeek V4.1 Flash, and GLM-5.3 Flash.",
     billingStructureNote:
       "Supports cached input discounts without write fees, 50% Spot mode for deferrable background/batch jobs (best-effort Tier 3+), and 1.25x US geo-pinned routing.",
     officialPricingUrl: "https://fireworks.ai/pricing",
@@ -141,28 +141,31 @@ export const PRICING_PROVIDERS: readonly PricingProvider[] = [
   },
 ];
 
-const REVERIFIED_2026_12_19_PROVIDERS = new Set(["google", "groq"]);
-const PRIOR_VERIFIED_TIMESTAMP = "2026-12-17T05:00:00Z";
+const VERIFIED_2026_12_20_PROVIDERS = new Set([
+  "openai",
+  "anthropic",
+  "google",
+  "aws_bedrock",
+  "mistral",
+  "deepseek",
+  "groq",
+  "together_ai",
+  "fireworks_ai",
+]);
 
 export const PRICING_SOURCES: readonly PricingSource[] = PRICING_PROVIDERS.map(
   (provider) => {
-    const reverifiedToday = REVERIFIED_2026_12_19_PROVIDERS.has(provider.id);
+    const verified = VERIFIED_2026_12_20_PROVIDERS.has(provider.id);
     return {
-      sourceId: `src_${provider.id}_2026_12_19`,
+      sourceId: `src_${provider.id}_2026_12_20`,
       providerId: provider.id,
-      title: reverifiedToday
-        ? `${provider.displayName} Official API Pricing Documentation`
-        : `${provider.displayName} Official API Pricing Documentation (Carry-Forward)`,
+      title: `${provider.displayName} Official API Pricing Documentation`,
       officialUrl: provider.officialPricingUrl,
-      verificationMethod: reverifiedToday
+      verificationMethod: verified
         ? "official_docs_verified"
         : "controlled_ingestion",
-      lastCheckedAt: reverifiedToday
-        ? PRICING_VERIFIED_TIMESTAMP
-        : PRIOR_VERIFIED_TIMESTAMP,
-      notes: reverifiedToday
-        ? provider.billingStructureNote
-        : `Catalog snapshot carry-forward referencing prior official-docs verification from ${PRIOR_VERIFIED_TIMESTAMP}; not re-fetched live on 2026-12-19. ${provider.billingStructureNote}`,
+      lastCheckedAt: PRICING_VERIFIED_TIMESTAMP,
+      notes: provider.billingStructureNote,
     };
   },
 );

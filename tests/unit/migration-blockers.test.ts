@@ -129,21 +129,22 @@ describe("Migration Blockers — Multi-Currency Reports & Pricing Source FK Inte
       path.join(migrationsDir, "202612190003_pricing_sources_fk_integrity.sql"),
       "utf8",
     );
-    const combinedSql = `${sql1}\n${sql3}`;
+    const sqlAudit = fs.readFileSync(
+      path.join(
+        migrationsDir,
+        "202612200002_data_accuracy_audit_corrections.sql",
+      ),
+      "utf8",
+    );
+    const combinedSql = `${sql1}\n${sql3}\n${sqlAudit}`;
 
     for (const source of PRICING_SOURCES) {
       expect(combinedSql).toContain(`'${source.sourceId}'`);
-      if (source.providerId === "google" || source.providerId === "groq") {
-        expect(source.verificationMethod).toBe("official_docs_verified");
-        expect(source.lastCheckedAt).toBe("2026-12-19T06:00:00Z");
-      } else {
-        expect(source.verificationMethod).toBe("controlled_ingestion");
-        expect(source.lastCheckedAt).toBe("2026-12-17T05:00:00Z");
-        expect(sql3).toContain(`'${source.sourceId}'`);
-      }
+      expect(source.verificationMethod).toBe("official_docs_verified");
+      expect(source.lastCheckedAt).toBe("2026-12-20T13:30:00Z");
     }
 
-    // Confirm carry-forward migration never overwrites existing records and never marks them newly verified
+    // Confirm historical carry-forward migration still never marks records newly verified
     expect(sql3).toContain("on conflict (source_id) do nothing");
     expect(sql3).not.toContain("'official_docs_verified'");
   });

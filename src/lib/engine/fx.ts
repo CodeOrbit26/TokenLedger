@@ -1,17 +1,17 @@
 import type { SupportedCurrency } from "@/lib/schemas/workload-constants";
 
-export const FX_SNAPSHOT_DATE = "2026-12-17";
+export const FX_SNAPSHOT_DATE = "2026-12-20";
 export const FX_SOURCE_NOTE =
-  "Indicative reference exchange rates vs. USD (ECB/RBI mid-market snapshot 2026-12-17). LLM provider invoices generally settle in USD unless regionally contracted.";
+  "Indicative reference exchange rates vs. USD (mid-December 2026 market snapshot). LLM provider invoices generally settle in USD unless regionally contracted.";
 
 /**
  * Multipliers to convert canonical USD amounts into display currency.
  */
 export const INDICATIVE_USD_TO_CURRENCY_RATES: Record<SupportedCurrency, number> = {
   USD: 1.0,
-  EUR: 0.95,
-  GBP: 0.79,
-  INR: 84.9,
+  EUR: 0.935,
+  GBP: 0.784,
+  INR: 92.31,
 };
 
 export const CURRENCY_SYMBOLS: Record<SupportedCurrency, string> = {

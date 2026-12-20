@@ -46,10 +46,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     supportsStructuredOutput: true,
     supportsPromptCaching: true,
     supportsBatchApi: true,
-    availability: "available",
+    availability: "deprecated",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Widely deployed GPT-4-class multimodal baseline",
+    notes: "Deprecated Oct 14, 2026 (API shutdown Jan 14, 2027); retained for auditing existing baselines only.",
+    deprecationNotice: "OpenAI deprecated GPT-4o on Oct 14, 2026 with API shutdown scheduled Jan 14, 2027. Migrate to GPT-6 family (e.g. gpt-6.2-sol or gpt-6-luna).",
+    shutdownDate: "2027-01-14",
   },
   {
     providerId: "openai",
@@ -69,10 +71,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     supportsStructuredOutput: true,
     supportsPromptCaching: true,
     supportsBatchApi: true,
-    availability: "available",
+    availability: "deprecated",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Long-context 1M-token general frontier baseline",
+    notes: "Deprecated Oct 14, 2026 (API shutdown Jan 14, 2027); retained for auditing existing baselines only.",
+    deprecationNotice: "OpenAI deprecated GPT-4.1 on Oct 14, 2026 with API shutdown scheduled Jan 14, 2027. Migrate to GPT-6 family.",
+    shutdownDate: "2027-01-14",
   },
   {
     providerId: "openai",
@@ -138,10 +142,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     supportsStructuredOutput: true,
     supportsPromptCaching: true,
     supportsBatchApi: true,
-    availability: "available",
+    availability: "deprecated",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Efficient 1M-context mid-tier instruction model",
+    notes: "Deprecated Oct 14, 2026 (API shutdown Jan 14, 2027); retained for auditing existing baselines only.",
+    deprecationNotice: "OpenAI deprecated GPT-4.1 mini on Oct 14, 2026 with API shutdown scheduled Jan 14, 2027. Migrate to GPT-6 Luna.",
+    shutdownDate: "2027-01-14",
   },
   {
     providerId: "openai",
@@ -184,10 +190,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     supportsStructuredOutput: true,
     supportsPromptCaching: true,
     supportsBatchApi: true,
-    availability: "available",
+    availability: "deprecated",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Legacy compact GPT-4-class endpoint",
+    notes: "Deprecated Oct 14, 2026 (API shutdown Jan 14, 2027); retained for auditing existing baselines only.",
+    deprecationNotice: "OpenAI deprecated GPT-4o mini on Oct 14, 2026 with API shutdown scheduled Jan 14, 2027. Migrate to GPT-6 Luna.",
+    shutdownDate: "2027-01-14",
   },
 
   // Anthropic
@@ -377,7 +385,7 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     availability: "available",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "AWS-managed 300K multimodal tier supporting S3 Batch (50%) and ~75% cache reads",
+    notes: "AWS-managed 300K multimodal tier supporting S3 Batch (50%) and 90% cache read discount (5m TTL, max 20K checkpoint; incompatible with Batch)",
   },
   {
     providerId: "aws_bedrock",
@@ -442,11 +450,11 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     supportsToolCalling: true,
     supportsStructuredOutput: true,
     supportsPromptCaching: false,
-    supportsBatchApi: false,
+    supportsBatchApi: true,
     availability: "available",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Managed open-weight Llama 3.3 70B inside AWS Bedrock",
+    notes: "Managed open-weight Llama 3.3 70B inside AWS Bedrock with 50% S3 Batch Inference ($0.36/$0.36)",
   },
 
   // Mistral
@@ -489,12 +497,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     modalities: ["text", "image"],
     supportsToolCalling: true,
     supportsStructuredOutput: true,
-    supportsPromptCaching: true,
+    supportsPromptCaching: false,
     supportsBatchApi: true,
     availability: "available",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Mistral balanced 256K mid-tier model",
+    notes: "Mistral balanced 256K mid-tier model (cached input rate unlisted on official rate card)",
   },
   {
     providerId: "mistral",
@@ -512,12 +520,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     modalities: ["text"],
     supportsToolCalling: false,
     supportsStructuredOutput: true,
-    supportsPromptCaching: true,
+    supportsPromptCaching: false,
     supportsBatchApi: true,
     availability: "available",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Compact edge-class model suited for short extraction/classification",
+    notes: "Compact edge-class model for short extraction/classification (cached input rate unlisted)",
   },
 
   // DeepSeek
@@ -819,12 +827,12 @@ export const MODEL_CATALOGUE: readonly PricingModel[] = [
     modalities: ["text", "image", "document"],
     supportsToolCalling: true,
     supportsStructuredOutput: true,
-    supportsPromptCaching: false,
+    supportsPromptCaching: true,
     supportsBatchApi: true,
     availability: "available",
     measuredLatencyMs: null,
     measuredThroughputTps: null,
-    notes: "Ultra-economical 1M GLM Flash ($0.15/$0.50) with 50% Spot async mode",
+    notes: "Ultra-economical 1M GLM Flash ($0.15/$0.50; $0.03 cached read) with 50% Spot async mode",
   },
 ] as const;
 
@@ -845,6 +853,8 @@ export function getCatalogModel(modelSlug: string): PricingModel | undefined {
 
 export function getModelsForProvider(provider: ProviderId): PricingModel[] {
   return MODEL_CATALOGUE.filter(
-    (m) => m.providerId === provider && m.availability === "available",
+    (m) =>
+      m.providerId === provider &&
+      (m.availability === "available" || m.availability === "deprecated"),
   );
 }

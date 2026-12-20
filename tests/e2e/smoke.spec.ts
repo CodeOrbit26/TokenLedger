@@ -62,7 +62,7 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
     await page.getByRole("tab", { name: /Sources & Provenance/i }).click();
     await expect(page.getByText("Re-verified 2026-12-19").first()).toBeVisible();
     await page.getByRole("tab", { name: /Price Change Log/i }).click();
-    await expect(page.getByText("snap_2026_12_19_v1").first()).toBeVisible();
+    await expect(page.getByText("snap_2026_12_20_v1").first()).toBeVisible();
 
     await page.goto("/");
 

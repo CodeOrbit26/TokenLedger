@@ -23,11 +23,12 @@ describe("202612200001_service_role_table_grants migration", () => {
       .filter((f) => f.endsWith(".sql"))
       .sort();
 
-    expect(files.length).toBe(10);
-    expect(files[files.length - 2]).toBe(
+    expect(files.length).toBeGreaterThanOrEqual(10);
+    const grantIndex = files.indexOf(GRANT_MIGRATION);
+    expect(grantIndex).toBe(9);
+    expect(files[grantIndex - 1]).toBe(
       "202612190003_pricing_sources_fk_integrity.sql",
     );
-    expect(files[files.length - 1]).toBe(GRANT_MIGRATION);
   });
 
   it("grants only least-privilege access to service_role and touches no RLS or client roles", () => {

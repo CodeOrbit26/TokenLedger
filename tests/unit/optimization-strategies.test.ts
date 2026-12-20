@@ -243,9 +243,9 @@ describe("Phases 4–6 — Multi-Currency FX, Multi-Criteria Filtering, 7 Levers
     });
 
     expect(report.currency).toBe("INR");
-    expect(report.fxRateUsed).toBe(84.9);
+    expect(report.fxRateUsed).toBe(92.31);
     expect(report.fxDisclaimer).toContain("Indicative");
-    expect(convertUsdToCurrency(100, "INR")).toBeCloseTo(8490, 2);
+    expect(convertUsdToCurrency(100, "INR")).toBeCloseTo(9231, 2);
     expect(formatCurrencyAmount(100, "INR", 0)).toContain("₹");
   });
 

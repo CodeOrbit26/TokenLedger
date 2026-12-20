@@ -1,8 +1,8 @@
 # Model Quality Tiers & Defensibility (`MODEL_TIERS.md`)
 
-**Catalog Version:** `2026-12-19.v1` (`snap_2026_12_19_v1`)  
+**Catalog Version:** `2026-12-20.v1` (`snap_2026_12_20_v1`)  
 **Source of Truth:** `src/lib/catalog/quality-tiers.ts`  
-**Coverage:** 9 providers · 35 models  
+**Coverage:** 9 providers · 35 models (31 active, 4 deprecated OpenAI baselines excluded from active recommendations)  
 
 Every recommendation in TokenLedger must satisfy the workload's `qualityRequirement` (`must_stay_frontier`, `good_enough`, or `cheapest_that_works`), `taskType`, context window, modality, tool-calling, structured-output, and latency constraints. **Price alone never overrides quality eligibility.**
 
