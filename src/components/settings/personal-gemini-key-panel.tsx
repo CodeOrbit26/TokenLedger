@@ -176,13 +176,13 @@ export function PersonalGeminiKeyPanel({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-sm border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-secondary)]">
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                sharedAiConfigured ? "bg-[var(--positive)]" : "bg-[var(--warning)]"
-              }`}
-            />
+          <span
+            className={`inline-flex items-center rounded-sm border px-2.5 py-1 font-mono text-[11px] ${
+              sharedAiConfigured
+                ? "border-[var(--positive-border)] bg-[var(--positive-soft)] text-[var(--positive)]"
+                : "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-text)]"
+            }`}
+          >
             {sharedAiConfigured
               ? `Shared AI available ($${dailyBudgetUsd.toFixed(0)}/day cap)`
               : "Shared AI unavailable"}

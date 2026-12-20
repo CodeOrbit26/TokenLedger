@@ -102,11 +102,6 @@ export function HeroSection({
 }) {
   return (
     <section className="relative overflow-hidden pt-16 pb-12 sm:pt-24 sm:pb-16">
-      <div
-        aria-hidden="true"
-        className="dot-grid-bg pointer-events-none absolute inset-0"
-      />
-
       <div className="relative mx-auto max-w-[1120px] px-5 sm:px-6">
         <div className="max-w-2xl">
           <h1 className="hero-stagger-1 text-[2.25rem] font-semibold leading-[1.06] tracking-[-0.035em] text-[var(--text-primary)] sm:text-[3.1rem]">
@@ -147,19 +142,10 @@ export function HeroSection({
             </Link>
           </div>
 
-          <div className="hero-stagger-4 mt-8 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11.5px] text-[var(--text-subtle)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-[var(--positive)]"
-              />
-              Verified {snapshotDate}
-            </span>
-            <span aria-hidden="true">·</span>
+          <div className="hero-stagger-4 mt-8 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11.5px] text-[var(--text-subtle)]">
+            <span>Verified {snapshotDate}</span>
             <span>{providerCount} providers</span>
-            <span aria-hidden="true">·</span>
             <span>{modelCount} models</span>
-            <span aria-hidden="true">·</span>
             <span>No account required</span>
           </div>
         </div>

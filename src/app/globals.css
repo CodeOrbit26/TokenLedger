@@ -53,7 +53,6 @@
   --shadow-card: none;
   --shadow-card-hover: none;
   --overlay-backdrop: rgba(17, 17, 17, 0.35);
-  --dot-color: rgba(17, 17, 17, 0.085);
   --spotlight-color: rgba(17, 17, 17, 0.032);
 }
 
@@ -107,7 +106,6 @@
   --shadow-card: none;
   --shadow-card-hover: none;
   --overlay-backdrop: rgba(0, 0, 0, 0.65);
-  --dot-color: rgba(255, 255, 255, 0.08);
   --spotlight-color: rgba(255, 255, 255, 0.045);
 }
 
@@ -171,18 +169,6 @@
   }
 }
 
-@keyframes pulseDot {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.86);
-  }
-}
-
 .animate-step-in {
   animation: stepFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -190,10 +176,6 @@
 .animate-bar-grow {
   transform-origin: left center;
   animation: growWidth 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-pulse-dot {
-  animation: pulseDot 2.4s ease-in-out infinite;
 }
 
 .hero-stagger-1 {
@@ -238,14 +220,6 @@
   html.tl-reveal-armed [data-reveal-group="hidden"] .tl-reveal-item {
     will-change: opacity, transform;
   }
-}
-
-/* Whisper-quiet architectural dot matrix fading toward edges */
-.dot-grid-bg {
-  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
-  background-size: 24px 24px;
-  mask-image: radial-gradient(ellipse 80% 70% at 35% 35%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 35% 35%, #000 35%, transparent 100%);
 }
 
 /* Cursor-tracking subtle monochrome spotlight */
@@ -415,7 +389,6 @@
 
   .animate-step-in,
   .animate-bar-grow,
-  .animate-pulse-dot,
   .hero-stagger-1,
   .hero-stagger-2,
   .hero-stagger-3,
