@@ -11,6 +11,10 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/engine/fx";
+import {
+  classifyIntakeClientException,
+  classifyIntakeHttpResponse,
+} from "@/lib/intake/parse-response";
 import { computeDraftTelemetry } from "@/lib/reports/summary-helpers";
 import { EXAMPLE_WORKLOAD_PRESETS } from "@/lib/reports/sample-workloads";
 import {
@@ -259,6 +263,7 @@ function WorkloadWorkbenchInner({
     variant: "info" | "success" | "warning" | "error";
     title: string;
     message: string;
+    canUsePersonalKey?: boolean;
   } | null>(null);
   const [step1Error, setStep1Error] = React.useState<string | null>(null);
   const [step3Banner, setStep3Banner] = React.useState<string | null>(null);
@@ -331,37 +336,44 @@ function WorkloadWorkbenchInner({
     setFallbackAlert(null);
     setExtractionResult(null);
 
+    let response: Response;
+    let rawBody: string;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 22_000);
+
     try {
-      const response = await fetch("/api/intake/parse", {
+      response = await fetch("/api/intake/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ description: state.plainDescription }),
+        signal: controller.signal,
       });
+      rawBody = await response.text();
+    } catch (error) {
+      setFallbackAlert(classifyIntakeClientException(error));
+      setIsParsingAi(false);
+      return false;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
 
-      const payload = (await response.json()) as {
-        fallback?: boolean;
-        message?: string;
-        lines?: ExtractedWorkloadLine[];
-        notes?: string;
-        error?: { message?: string };
-      };
+    const outcome = classifyIntakeHttpResponse({
+      ok: response.ok,
+      status: response.status,
+      rawBody,
+    });
 
-      if (!response.ok || payload.fallback || !payload.lines?.length) {
-        setFallbackAlert({
-          variant: "warning",
-          title: "Manual workload entry ready",
-          message:
-            payload.message ??
-            payload.error?.message ??
-            "AI intake is currently unavailable. Click Continue manually to pick providers and enter numbers directly.",
-        });
-        return false;
-      }
+    if (!outcome.ok) {
+      setFallbackAlert(outcome.alert);
+      setIsParsingAi(false);
+      return false;
+    }
 
-      const mapped = fromExtractedToDraftLines(payload.lines);
+    try {
+      const mapped = fromExtractedToDraftLines(outcome.lines);
       setExtractionResult({
-        lines: payload.lines,
-        notes: payload.notes ?? "",
+        lines: outcome.lines,
+        notes: outcome.notes,
       });
       setShowLineErrors(true);
       setState((prev) => ({
@@ -378,13 +390,8 @@ function WorkloadWorkbenchInner({
         variant: "success",
       });
       return true;
-    } catch {
-      setFallbackAlert({
-        variant: "warning",
-        title: "Temporary network error — manual mode ready",
-        message:
-          "Your text is preserved. Retry extraction or continue directly with manual setup.",
-      });
+    } catch (error) {
+      setFallbackAlert(classifyIntakeClientException(error));
       return false;
     } finally {
       setIsParsingAi(false);
@@ -782,6 +789,26 @@ function WorkloadWorkbenchInner({
               }
             }}
             onProceedExtracted={() => goToStep("details")}
+            onPersonalKeyExtracted={(result) => {
+              const mapped = fromExtractedToDraftLines(result.lines);
+              setFallbackAlert(null);
+              setExtractionResult(result);
+              setShowLineErrors(true);
+              setState((prev) => ({
+                ...prev,
+                intakeMode: "plain_english",
+                lines: mapped,
+                activeProviderLineIndex: 0,
+                expandedIds: mapped.map((m) => m.id),
+                confirmedReview: false,
+              }));
+              pushToast({
+                title: `Extracted ${mapped.length} workload line(s)`,
+                description:
+                  "Personal key cleared from memory. Review extracted fields before calculating.",
+                variant: "success",
+              });
+            }}
           />
         ) : null}
 

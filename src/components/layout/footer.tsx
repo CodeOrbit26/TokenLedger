@@ -34,8 +34,8 @@ export function Footer() {
           <Link href="/terms" className="transition-colors hover:text-[var(--text-primary)]">
             Terms
           </Link>
-          <Link href="/login" className="transition-colors hover:text-[var(--text-primary)]">
-            Sign in
+          <Link href="/settings" className="transition-colors hover:text-[var(--text-primary)]">
+            Settings
           </Link>
         </nav>
       </div>

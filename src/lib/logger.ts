@@ -1,15 +1,23 @@
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 const REDACTED_KEYS = new Set([
-  "apiKey",
+  "apikey",
   "api_key",
   "authorization",
   "token",
   "secret",
-  "serviceRoleKey",
+  "servicerolekey",
   "service_role_key",
   "password",
   "email",
+  "x-gemini-api-key",
+  "xgeminiapikey",
+  "geminiapikey",
+  "gemini_api_key",
+  "x-api-key",
+  "api-key",
+  "cookie",
+  "set-cookie",
 ]);
 
 function maskEmail(email: string): string {
@@ -19,14 +27,23 @@ function maskEmail(email: string): string {
   return `${prefix}***@${domain}`;
 }
 
+function scrubSecretStrings(value: string): string {
+  return value
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/([?&](?:key|api_key|apiKey)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]");
+}
+
 function sanitizeMeta(value: unknown): unknown {
   if (value === null || value === undefined) return value;
+  if (typeof value === "string") return scrubSecretStrings(value);
   if (Array.isArray(value)) return value.map(sanitizeMeta);
   if (typeof value === "object") {
     const clean: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (REDACTED_KEYS.has(key)) {
-        if (key === "email" && typeof val === "string") {
+      const normalized = key.toLowerCase();
+      if (REDACTED_KEYS.has(normalized)) {
+        if (normalized === "email" && typeof val === "string") {
           clean[key] = maskEmail(val);
         } else {
           clean[key] = "[REDACTED]";

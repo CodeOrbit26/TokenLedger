@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Eraser, FileSpreadsheet, Loader2 } from "lucide-react";
+import { ArrowRight, Eraser, FileSpreadsheet, KeyRound, Loader2 } from "lucide-react";
 import type { ExtractedWorkloadLine } from "@/lib/schemas/workload";
+import { PersonalGeminiKeyPanel } from "@/components/settings/personal-gemini-key-panel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SpotlightSurface } from "@/components/ui/motion";
@@ -42,6 +43,7 @@ export function PlainEnglishIntakePanel({
   onClear,
   onContinue,
   onProceedExtracted,
+  onPersonalKeyExtracted,
 }: {
   description: string;
   onDescriptionChange: (value: string) => void;
@@ -52,6 +54,7 @@ export function PlainEnglishIntakePanel({
     variant: "info" | "success" | "warning" | "error";
     title: string;
     message: string;
+    canUsePersonalKey?: boolean;
   } | null;
   validationError: string | null;
   showImporter: boolean;
@@ -61,9 +64,11 @@ export function PlainEnglishIntakePanel({
   onClear: () => void;
   onContinue: () => void;
   onProceedExtracted: () => void;
+  onPersonalKeyExtracted?: (result: ExtractionSummary) => void;
 }) {
   const charCount = description.length;
   const trimmedCount = description.trim().length;
+  const [showPersonalKey, setShowPersonalKey] = React.useState(false);
 
   return (
     <SpotlightSurface className="space-y-6 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-7">
@@ -174,20 +179,47 @@ export function PlainEnglishIntakePanel({
       ) : null}
 
       {fallbackAlert ? (
-        <Alert variant={fallbackAlert.variant} title={fallbackAlert.title}>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>{fallbackAlert.message}</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onContinue}
-              className="shrink-0"
-            >
-              Continue manually
-            </Button>
-          </div>
-        </Alert>
+        <div className="space-y-3">
+          <Alert variant={fallbackAlert.variant} title={fallbackAlert.title}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span>{fallbackAlert.message}</span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {fallbackAlert.canUsePersonalKey ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setShowPersonalKey((prev) => !prev)}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    Use your own Gemini API key
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onContinue}
+                >
+                  Continue manually
+                </Button>
+              </div>
+            </div>
+          </Alert>
+
+          {showPersonalKey && fallbackAlert.canUsePersonalKey ? (
+            <PersonalGeminiKeyPanel
+              compact
+              sharedAiConfigured={aiConfigured}
+              descriptionOverride={description}
+              onClose={() => setShowPersonalKey(false)}
+              onExtracted={(result) => {
+                setShowPersonalKey(false);
+                onPersonalKeyExtracted?.(result);
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {extractionResult ? (

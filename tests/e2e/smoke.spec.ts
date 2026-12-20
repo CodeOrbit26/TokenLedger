@@ -33,6 +33,10 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
       }),
     ).toBeVisible();
 
+    // Verify zero visible Sign in / Login links on public pages
+    await expect(page.getByRole("link", { name: /^Sign in$/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Login$/i })).toHaveCount(0);
+
     // Verify minimal landing page has zero fake demo claims and interactive real rate calculator
     await expect(page.getByText(/ILLUSTRATIVE EXAMPLE/i)).toHaveCount(0);
     await expect(page.getByTestId("quick-calc-total")).toContainText("$");
@@ -137,10 +141,53 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
       .click();
     await expect(page.getByText(/Manual workload entry ready/i)).toBeVisible();
 
-    // Verify honest AI status notice appears when GEMINI_API_KEY is unset
+    // Verify honest AI status notice & personal Gemini key recovery when GEMINI_API_KEY is unset
     await expect(
       page.getByText(/Live AI extraction is unavailable/i),
     ).toBeVisible();
+    const usePersonalKeyBtn = page.getByRole("button", {
+      name: /Use your own Gemini API key/i,
+    });
+    await expect(usePersonalKeyBtn).toBeVisible();
+    await usePersonalKeyBtn.click();
+    await expect(
+      page.getByRole("heading", { name: /Personal Gemini API Key/i }),
+    ).toBeVisible();
+
+    // Verify personal key is sent via x-gemini-api-key header, cleared immediately, and never persisted in storage
+    let capturedHeader: string | undefined;
+    await page.route("**/api/intake/parse", async (route) => {
+      capturedHeader = route.request().headers()["x-gemini-api-key"];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          fallback: true,
+          fallbackReason: "INVALID_KEY",
+          usedPersonalKey: true,
+          message:
+            "Your personal Gemini API key was rejected by Google. It has been discarded — re-enter a valid key or continue manually.",
+        }),
+      });
+    });
+    const keySentinel = "AIzaPlaywrightZeroPersistTestKey12345";
+    const keyInput = page.getByLabel(/Temporary Gemini API key/i);
+    await keyInput.fill(keySentinel);
+    await page.getByRole("button", { name: /Use key for one extraction/i }).click();
+    await expect(keyInput).toHaveValue("");
+    await expect(page.getByText(/Invalid personal Gemini API key/i)).toBeVisible();
+    expect(capturedHeader).toBe(keySentinel);
+    const persistedCheck = await page.evaluate((sentinel) => {
+      return (
+        JSON.stringify(window.localStorage).includes(sentinel) ||
+        JSON.stringify(window.sessionStorage).includes(sentinel) ||
+        document.cookie.includes(sentinel) ||
+        window.location.href.includes(sentinel) ||
+        document.body.innerText.includes(sentinel)
+      );
+    }, keySentinel);
+    expect(persistedCheck).toBe(false);
+    await page.unroute("**/api/intake/parse");
 
     // Step 2 ("2 of 5"): Provider & Model selection + capability filtering
     await page.getByRole("button", { name: /Continue manually/i }).click();
@@ -329,7 +376,6 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
         "/results/demo-support-saas",
         "/report/demo-support-saas",
         "/settings",
-        "/login",
         "/privacy",
         "/terms",
       ]) {
@@ -378,6 +424,15 @@ test.describe("TokenLedger end-to-end flows, multi-step wizard, results dashboar
       .click();
     await expect(page.getByTestId("step-counter")).toHaveText("3 of 5");
     await expect(page.getByTestId("workload-line-0")).toContainText("Support Chat");
+
+    // Verify /login redirects anonymously to /analyze and /settings requires no login
+    await page.goto("/login");
+    await expect(page).toHaveURL(/\/analyze/);
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("heading", { name: /Personal Gemini API Key/i }),
+    ).toBeVisible();
+    await expect(page.getByText(/Sign In Required/i)).toHaveCount(0);
 
     // Verify visible theme toggle switches .dark class on <html> cleanly
     const themeToggleBtn = page

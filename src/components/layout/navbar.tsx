@@ -68,12 +68,6 @@ export function Navbar() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          <Link
-            href="/login"
-            className="px-2 py-1 text-[13.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
-          >
-            Sign in
-          </Link>
           <ThemeToggle />
           <Button asChild variant="accent" size="sm" className="h-8 px-3.5 text-[13px]">
             <Link href="/analyze">Analyze workload</Link>
@@ -117,13 +111,6 @@ export function Navbar() {
                     {item.label}
                   </Link>
                 ))}
-                <Link
-                  href="/login"
-                  onClick={() => setOpen(false)}
-                  className="py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  Sign in
-                </Link>
                 <Link
                   href="/privacy"
                   onClick={() => setOpen(false)}

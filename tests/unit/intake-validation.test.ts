@@ -243,7 +243,7 @@ describe("AI Intake Validation, Gemini SDK Adapter, Provenance, Retries & Spend 
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.fallbackReason).toBe("PROVIDER_ERROR");
+      expect(result.fallbackReason).toBe("INVALID_KEY");
       expect(result.attempts).toBe(1);
       expect(result.message).not.toContain("AIzaInvalidKeySentinel123456");
     }

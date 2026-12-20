@@ -176,6 +176,8 @@ CRITICAL PROVENANCE RULES:
 export type IntakeFallbackReason =
   | "AI_DISABLED"
   | "BUDGET_EXCEEDED"
+  | "RATE_LIMITED"
+  | "INVALID_KEY"
   | "TIMEOUT"
   | "INVALID_OUTPUT"
   | "PROVIDER_ERROR";
@@ -186,12 +188,14 @@ export type IntakeParseResult =
       data: PlainEnglishIntakeOutput;
       estimatedCostUsd: number;
       attempts: number;
+      usedPersonalKey: boolean;
     }
   | {
       ok: false;
       fallbackReason: IntakeFallbackReason;
       message: string;
       attempts: number;
+      usedPersonalKey: boolean;
     };
 
 export interface IntakeCompletionResponse {
@@ -213,7 +217,29 @@ function sanitizeProviderError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   return raw
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]")
-    .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+    .replace(/([?&](?:key|api_key|apiKey)=)[^&\s]+/gi, "$1[REDACTED]");
+}
+
+function isQuotaOrRateLimitError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const status = (error as { status?: number }).status;
+  if (status === 429) return true;
+  return /RESOURCE_EXHAUSTED|quota|rate.?limit|429/i.test(error.message);
+}
+
+function isInvalidKeyError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const status = (error as { status?: number }).status;
+  if (status === 401 || status === 403) return true;
+  if (
+    status === 400 &&
+    /API.?KEY|api_key_invalid|key not valid|unauthenticated|permission/i.test(
+      error.message,
+    )
+  ) {
+    return true;
+  }
+  return /API_KEY_INVALID|API key not valid|API key expired/i.test(error.message);
 }
 
 export function createGeminiAdapter(apiKey: string): IntakeClientAdapter {
@@ -330,6 +356,9 @@ function isRetryableProviderError(error: unknown): boolean {
   if (error.name === "TimeoutError" || error.name === "AbortError") {
     return false;
   }
+  if (isInvalidKeyError(error)) {
+    return false;
+  }
   const status = (error as { status?: number }).status;
   if (typeof status === "number") {
     return status === 429 || status >= 500;
@@ -341,40 +370,71 @@ export async function parsePlainEnglishWorkload(
   description: string,
   options?: {
     adapter?: IntakeClientAdapter;
+    personalApiKey?: string;
     timeoutMs?: number;
     maxRetries?: number;
   },
 ): Promise<IntakeParseResult> {
   const env = getServerEnv();
-  if (!options?.adapter && !env.GEMINI_API_KEY) {
+  const rawPersonalKey = options?.personalApiKey?.trim() ?? "";
+  const usedPersonalKey = rawPersonalKey.length > 0;
+
+  if (usedPersonalKey) {
+    if (
+      rawPersonalKey.length < 20 ||
+      rawPersonalKey.length > 256 ||
+      /\s/.test(rawPersonalKey)
+    ) {
+      return {
+        ok: false,
+        fallbackReason: "INVALID_KEY",
+        message:
+          "That Gemini API key format looks invalid. Enter your key again or continue manually.",
+        attempts: 0,
+        usedPersonalKey: true,
+      };
+    }
+  }
+
+  if (!options?.adapter && !usedPersonalKey && !env.GEMINI_API_KEY) {
     return {
       ok: false,
       fallbackReason: "AI_DISABLED",
       message:
-        "AI intake is currently turned off (no server API key configured). Configure your workload directly below.",
+        "AI intake is currently turned off (no server API key configured). Use your own Gemini API key temporarily or configure your workload manually.",
       attempts: 0,
+      usedPersonalKey: false,
     };
   }
 
-  const adapter = options?.adapter ?? createGeminiAdapter(env.GEMINI_API_KEY);
+  // Request-scoped client only — never cached or persisted for personal keys.
+  const adapter =
+    options?.adapter ??
+    createGeminiAdapter(usedPersonalKey ? rawPersonalKey : env.GEMINI_API_KEY);
   const timeoutMs = options?.timeoutMs ?? INTAKE_TIMEOUT_MS;
-  const maxRetries = Math.min(2, Math.max(0, options?.maxRetries ?? INTAKE_MAX_RETRIES));
+  // Personal keys strictly run a single attempt with zero automatic retries.
+  const maxRetries = usedPersonalKey
+    ? 0
+    : Math.min(2, Math.max(0, options?.maxRetries ?? INTAKE_MAX_RETRIES));
 
   let attempts = 0;
 
   while (attempts <= maxRetries) {
     attempts += 1;
 
-    try {
-      await assertAndReserveAiBudget(WORST_CASE_INTAKE_COST_USD);
-    } catch {
-      return {
-        ok: false,
-        fallbackReason: "BUDGET_EXCEEDED",
-        message:
-          "Daily AI intake safety limit ($5.00/day) reached. Manual workload configuration remains 100% available below.",
-        attempts: attempts - 1,
-      };
+    if (!usedPersonalKey) {
+      try {
+        await assertAndReserveAiBudget(WORST_CASE_INTAKE_COST_USD);
+      } catch {
+        return {
+          ok: false,
+          fallbackReason: "BUDGET_EXCEEDED",
+          message:
+            "Daily shared AI intake limit ($5.00/day) reached. You can temporarily use your own Gemini API key or continue manually.",
+          attempts: attempts - 1,
+          usedPersonalKey: false,
+        };
+      }
     }
 
     try {
@@ -387,10 +447,14 @@ export async function parsePlainEnglishWorkload(
 
       const inputTokens = response.promptTokens ?? 800;
       const outputTokens = response.completionTokens ?? 450;
-      const actualCostUsd =
-        (inputTokens / 1_000_000) * GEMINI_INPUT_RATE_PER_1M_USD +
-        (outputTokens / 1_000_000) * GEMINI_OUTPUT_RATE_PER_1M_USD;
-      reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, actualCostUsd);
+      const estimatedCostUsd = usedPersonalKey
+        ? 0
+        : (inputTokens / 1_000_000) * GEMINI_INPUT_RATE_PER_1M_USD +
+          (outputTokens / 1_000_000) * GEMINI_OUTPUT_RATE_PER_1M_USD;
+
+      if (!usedPersonalKey) {
+        reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, estimatedCostUsd);
+      }
 
       if (!response.content) {
         return {
@@ -399,6 +463,7 @@ export async function parsePlainEnglishWorkload(
           message:
             "The AI parser returned an empty response. Complete your workload details manually.",
           attempts,
+          usedPersonalKey,
         };
       }
 
@@ -406,23 +471,31 @@ export async function parsePlainEnglishWorkload(
       return {
         ok: true,
         data: validated,
-        estimatedCostUsd: actualCostUsd,
+        estimatedCostUsd,
         attempts,
+        usedPersonalKey,
       };
     } catch (error) {
-      reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, 0.0005);
+      if (!usedPersonalKey) {
+        reconcileReservedAiSpend(WORST_CASE_INTAKE_COST_USD, 0.0005);
+      }
 
       if (
         error instanceof Error &&
         (error.name === "TimeoutError" || error.name === "AbortError")
       ) {
-        logEvent("warn", "ai_intake_timeout", { attempts });
+        logEvent("warn", "ai_intake_timeout", {
+          attempts,
+          keySource: usedPersonalKey ? "personal" : "shared",
+        });
         return {
           ok: false,
           fallbackReason: "TIMEOUT",
-          message:
-            "Plain-English extraction timed out. Continue safely with the manual workload builder.",
+          message: usedPersonalKey
+            ? "The request using your personal key timed out. Your key was cleared; re-enter it to retry or continue manually."
+            : "Plain-English extraction timed out. Retry, use your own Gemini API key, or continue manually.",
           attempts,
+          usedPersonalKey,
         };
       }
 
@@ -430,19 +503,66 @@ export async function parsePlainEnglishWorkload(
         error instanceof SyntaxError ||
         error?.constructor?.name === "ZodError"
       ) {
-        logEvent("warn", "ai_intake_schema_error", { attempts });
+        logEvent("warn", "ai_intake_schema_error", {
+          attempts,
+          keySource: usedPersonalKey ? "personal" : "shared",
+        });
         return {
           ok: false,
           fallbackReason: "INVALID_OUTPUT",
           message:
             "Extracted JSON did not match the workload schema. Switched to manual configuration.",
           attempts,
+          usedPersonalKey,
+        };
+      }
+
+      if (isInvalidKeyError(error)) {
+        logEvent("warn", "ai_intake_invalid_key", {
+          attempts,
+          keySource: usedPersonalKey ? "personal" : "shared",
+          error: sanitizeProviderError(error),
+        });
+        return {
+          ok: false,
+          fallbackReason: "INVALID_KEY",
+          message: usedPersonalKey
+            ? "Your personal Gemini API key was rejected by Google. It has been discarded — re-enter a valid key or continue manually."
+            : "The server's shared Gemini API key was rejected. You can temporarily use your own Gemini API key or continue manually.",
+          attempts,
+          usedPersonalKey,
+        };
+      }
+
+      if (isQuotaOrRateLimitError(error)) {
+        if (!usedPersonalKey && attempts <= maxRetries) {
+          logEvent("warn", "ai_intake_retrying", {
+            attempt: attempts,
+            keySource: "shared",
+            error: sanitizeProviderError(error),
+          });
+          continue;
+        }
+        logEvent("warn", "ai_intake_rate_limited", {
+          attempts,
+          keySource: usedPersonalKey ? "personal" : "shared",
+          error: sanitizeProviderError(error),
+        });
+        return {
+          ok: false,
+          fallbackReason: "RATE_LIMITED",
+          message: usedPersonalKey
+            ? "Your personal Gemini API key hit a quota or rate limit (HTTP 429). Your key was discarded — try again later or continue manually."
+            : "The shared Gemini service hit its quota or rate limit. You can temporarily use your own Gemini API key or continue manually.",
+          attempts,
+          usedPersonalKey,
         };
       }
 
       if (attempts <= maxRetries && isRetryableProviderError(error)) {
         logEvent("warn", "ai_intake_retrying", {
           attempt: attempts,
+          keySource: "shared",
           error: sanitizeProviderError(error),
         });
         continue;
@@ -450,15 +570,18 @@ export async function parsePlainEnglishWorkload(
 
       logEvent("warn", "ai_intake_fallback", {
         attempts,
+        keySource: usedPersonalKey ? "personal" : "shared",
         error: sanitizeProviderError(error),
       });
 
       return {
         ok: false,
         fallbackReason: "PROVIDER_ERROR",
-        message:
-          "AI intake service is temporarily unavailable. You can configure your workload directly below.",
+        message: usedPersonalKey
+          ? "Gemini returned a temporary error for your personal key. Your key was discarded — re-enter it to retry or continue manually."
+          : "AI intake service is temporarily unavailable. You can temporarily use your own Gemini API key or configure your workload manually.",
         attempts,
+        usedPersonalKey,
       };
     }
   }
@@ -469,5 +592,6 @@ export async function parsePlainEnglishWorkload(
     message:
       "AI intake could not complete after retries. Manual workload entry is ready.",
     attempts,
+    usedPersonalKey,
   };
 }
